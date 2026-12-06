@@ -1,5 +1,3 @@
-import type { ScrollIndicator } from "./fade";
-
 /** Replaced at build time with the version in package.json. */
 declare const __CARD_VERSION__: string;
 
@@ -22,7 +20,13 @@ export type NumberKey = (typeof NUMBERS)[number]["key"];
 /** What counts as something to do, each on unless turned off. */
 export const TODOS = ["todo_issues", "todo_pull_requests", "todo_unreleased"] as const;
 
-export const DEFAULT_TAP = "github";
+export const TAPS = ["github", "more_info"] as const;
+export type Tap = (typeof TAPS)[number];
+export const DEFAULT_TAP: Tap = "github";
 
-/** A held card's list shows both its fading edges and a thin scrollbar. */
-export const DEFAULT_SCROLL_INDICATOR: ScrollIndicator = "both";
+/** How a repo's numbers are set off in their columns: only centred, with a rule between them, or each on a tile. */
+export const NUMBERS_LOOKS = ["plain", "rules", "tiles"] as const;
+
+export type NumbersLook = (typeof NUMBERS_LOOKS)[number];
+
+export const DEFAULT_NUMBERS_LOOK: NumbersLook = "plain";

@@ -1,10 +1,11 @@
-import type { NumberKey } from "./const";
-import type { ScrollIndicatorConfig } from "./fade";
+import type { NumberKey, NumbersLook, Tap } from "./const";
 import type { LovelaceCardConfig } from "./hass";
-import type { RowStepConfig } from "./rows";
+import type { SizeConfig } from "./list-size";
 
-export interface GithubReposCardConfig extends LovelaceCardConfig, RowStepConfig, ScrollIndicatorConfig {
+export interface GithubReposCardConfig extends LovelaceCardConfig, SizeConfig {
     title?: string;
+    /** An icon before the title. */
+    icon?: string;
     /** Only these repos, as `owner/repo`. */
     repos?: string[];
     /** All but these, as `owner/repo`. */
@@ -23,9 +24,10 @@ export interface GithubReposCardConfig extends LovelaceCardConfig, RowStepConfig
     todo_unreleased?: boolean;
     /** A sensor that knows the repos' branches of unreleased work, for repos whose default branch only moves at a release. */
     unreleased_entity?: string;
-    tap?: "github" | "more_info";
-    /** The card's own language, in place of Home Assistant's. */
-    language?: string;
+    tap?: Tap;
+    numbers_look?: NumbersLook;
+    /** Set in YAML only, for a kiosk: the list shows only its fading edges, and no scrollbar. */
+    hide_scrollbar?: boolean;
 }
 
 /** One followed repo, put together from its device's sensors. */
@@ -39,6 +41,8 @@ export interface Repo {
     version?: string;
     /** The repo has commits after its release: on the default branch after the newest tag, or on its branch of unreleased work. */
     unreleased: boolean;
+    /** How many commits that is, where the sensor of unreleased work knows the repo. */
+    commits?: number;
     /** A number is missing when its sensor is unavailable or disabled. */
     numbers: Partial<Record<NumberKey, number>>;
     /** The sensor more-info opens on a tap. */

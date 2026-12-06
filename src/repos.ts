@@ -61,6 +61,7 @@ export function reposOf(hass: HomeAssistant, unreleasedEntity?: string): Repo[] 
             url: `https://github.com/${fullName}`,
             version,
             unreleased: !!version && (commits !== undefined ? commits > 0 : hasUnreleased(state("latest_tag"), state("latest_commit"))),
+            commits,
             numbers,
             // A repo with no release would open on a sensor that only says it is unavailable.
             entity: (release ? keys.get("latest_release") : undefined) ?? keys.get("latest_commit") ?? [...keys.values()][0],
@@ -85,7 +86,7 @@ export function hasUnreleased(tag: HassEntity | undefined, commit: HassEntity | 
  * lower case. The entity's `nodes` attribute is GitHub's GraphQL answer as it came: a repo without that branch has no
  * comparison there, and is left out.
  */
-export function commitsAhead(entity: HassEntity | undefined): Map<string, number> {
+function commitsAhead(entity: HassEntity | undefined): Map<string, number> {
     const ahead = new Map<string, number>();
     const nodes: unknown = entity?.attributes.nodes;
     for (const node of Array.isArray(nodes) ? (nodes as GraphqlRepo[]) : []) {

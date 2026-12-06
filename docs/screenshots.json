@@ -751,7 +751,9 @@
             "card": {
                 "type": "custom:github-repos-card",
                 "title": "Code",
-                "fold_quiet": true
+                "icon": "mdi:github",
+                "fold_quiet": true,
+                "list_rows": 8
             }
         },
         {
@@ -759,7 +761,10 @@
             "width": 480,
             "card": {
                 "type": "custom:github-repos-card",
-                "title": "Code"
+                "title": "Code",
+                "icon": "mdi:github",
+                "exclude": ["example-org/weather-stations"],
+                "list_rows": 8
             }
         },
         {
@@ -767,7 +772,26 @@
             "width": 240,
             "card": {
                 "type": "custom:github-repos-card",
-                "repos": ["matti/aurora-card", "matti/ferry_departures", "matti/lake_level", "example-org/weather-stations"]
+                "repos": ["matti/aurora-card", "matti/ferry_departures", "matti/lake_level", "example-org/weather-stations"],
+                "list_rows": 12
+            }
+        },
+        {
+            "name": "rules",
+            "width": 480,
+            "card": {
+                "type": "custom:github-repos-card",
+                "repos": ["matti/aurora-card", "matti/ferry_departures", "matti/lake_level"],
+                "numbers_look": "rules"
+            }
+        },
+        {
+            "name": "tiles",
+            "width": 480,
+            "card": {
+                "type": "custom:github-repos-card",
+                "repos": ["matti/aurora-card", "matti/ferry_departures", "matti/lake_level"],
+                "numbers_look": "tiles"
             }
         }
     ]
