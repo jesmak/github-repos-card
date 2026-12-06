@@ -25,14 +25,42 @@ describe("the card's editor", () => {
             fold_quiet: false,
             todo_unreleased: true,
             tap: "github",
-            row_step: "full",
-            scroll_indicator: "both",
+            numbers_look: "plain",
+            list_rows: 4,
         };
         const form = editor.shadowRoot!.querySelector("ha-form")!;
         form.dispatchEvent(new CustomEvent("value-changed", { detail: { value } }));
         expect(saved).toEqual({ type: "custom:github-repos-card", height: 300, show_stars: false });
-        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...value, scroll_indicator: "fade" } } }));
-        expect(saved).toEqual({ type: "custom:github-repos-card", height: 300, show_stars: false, scroll_indicator: "fade" });
+        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...value, numbers_look: "tiles", list_rows: 9 } } }));
+        expect(saved).toEqual({ type: "custom:github-repos-card", height: 300, show_stars: false, numbers_look: "tiles", list_rows: 9 });
         editor.remove();
+    });
+
+    it("is one column, and leaves out the settings of a part that isn't shown", async () => {
+        const names = async (config: Record<string, unknown>) => {
+            const editor = document.createElement("github-repos-card-editor") as GithubReposCardEditor;
+            editor.setConfig({ type: "custom:github-repos-card", ...config } as GithubReposCardConfig);
+            editor.hass = fakeHass([]);
+            document.body.append(editor);
+            await editor.updateComplete;
+            const form = editor.shadowRoot!.querySelector("ha-form") as unknown as {
+                schema: { name: string; type?: string; schema?: { name: string }[] }[];
+            };
+            editor.remove();
+            expect(form.schema.some((entry) => entry.type === "grid" || entry.schema?.some((inner) => "type" in inner))).toBe(false);
+            return form.schema.flatMap((entry) => (entry.schema ?? [entry]).map((inner) => inner.name));
+        };
+        const shown = await names({ fold_quiet: true });
+        expect(shown).toContain("numbers_look");
+        expect(shown).toContain("todo_issues");
+        const none = { show_issues: false, show_pull_requests: false, show_stars: false, show_forks: false, show_watchers: false };
+        const hidden = await names(none);
+        expect(hidden).not.toContain("numbers_look");
+        expect(hidden).not.toContain("todo_issues");
+        expect(shown).toContain("list_rows");
+        expect(await names({ grid_options: { rows: 4 } })).not.toContain("list_rows");
+        expect(await names({ rows: 4 })).not.toContain("list_rows");
+        expect(shown).not.toContain("icon");
+        expect(await names({ title: "Repos" })).toContain("icon");
     });
 });

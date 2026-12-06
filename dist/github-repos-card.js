@@ -1,4 +1,4 @@
-/*! github-repos-card 1.2.0 | MIT License */
+/*! github-repos-card 2.0.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key2, kind) => {
@@ -604,7 +604,7 @@ function r5(r6) {
 }
 
 // src/const.ts
-var CARD_VERSION = "1.2.0";
+var CARD_VERSION = "2.0.0";
 var NUMBERS = [
   { option: "show_issues", key: "issues_count", icon: "mdi:alert-circle-outline", shown: true },
   { option: "show_pull_requests", key: "pulls_count", icon: "mdi:source-pull", shown: true },
@@ -616,40 +616,455 @@ var NUMBERS = [
   { option: "show_downloads", key: "latest_release_downloads", icon: "mdi:download-outline", shown: false }
 ];
 var TODOS = ["todo_issues", "todo_pull_requests", "todo_unreleased"];
+var TAPS = ["github", "more_info"];
 var DEFAULT_TAP = "github";
-var DEFAULT_SCROLL_INDICATOR = "both";
+var NUMBERS_LOOKS = ["plain", "rules", "tiles"];
+var DEFAULT_NUMBERS_LOOK = "plain";
 
-// src/fade.ts
-var SCROLL_INDICATORS = ["both", "fade", "scrollbar"];
-function validScrollIndicator(config) {
-  return config.scroll_indicator === void 0 || config.scroll_indicator === null || SCROLL_INDICATORS.includes(config.scroll_indicator);
+// src/list-size.ts
+var ROW_PX = 56;
+var ROW_GAP_PX = 8;
+var DEFAULT_LIST_ROWS = 4;
+var REMOVED_OPTIONS = ["height_mode", "max_height", "row_step", "scroll_indicator"];
+function removedOptions(config) {
+  return REMOVED_OPTIONS.filter((name) => name in config);
 }
-function scrollIndicator(config, fallback) {
-  return config.scroll_indicator ?? fallback;
+function rowsHeight(rows) {
+  return rows * (ROW_PX + ROW_GAP_PX) - ROW_GAP_PX;
 }
-function scrollIndicatorSchema(text) {
-  return [
-    {
-      name: "scroll_indicator",
-      selector: {
-        select: {
-          mode: "dropdown",
-          options: SCROLL_INDICATORS.map((value) => ({ value, label: text(`editor.scroll_indicator_${value}`) }))
-        }
+function rowsOf(height) {
+  return Math.max(1, Math.ceil((height + ROW_GAP_PX) / (ROW_PX + ROW_GAP_PX)));
+}
+function validRows(config, minRows) {
+  const rows = config.rows;
+  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= minRows;
+}
+function validHeight(config, minRows) {
+  const height = config.height;
+  return height === void 0 || height === null || typeof height === "number" && height >= rowsHeight(minRows);
+}
+function validListRows(config) {
+  const rows = config.list_rows;
+  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= 1;
+}
+function layoutRows(config) {
+  return config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
+}
+function wholeRows(height) {
+  return rowsHeight(rowsOf(height));
+}
+function listHeight(config) {
+  return (config.list_rows ?? DEFAULT_LIST_ROWS) * (ROW_PX + ROW_GAP_PX);
+}
+function ownHeight(config) {
+  if (typeof config.rows === "number") {
+    return rowsHeight(config.rows);
+  }
+  return typeof config.height === "number" ? config.height : void 0;
+}
+function gridRows(config) {
+  const height = ownHeight(config);
+  return height === void 0 ? void 0 : rowsOf(height);
+}
+function heightStyle(config, layout) {
+  if (layout === "grid" && typeof layoutRows(config) === "number") {
+    return "height: 100%";
+  }
+  const height = ownHeight(config);
+  return height === void 0 ? "" : `height: ${height}px`;
+}
+function cardSize(config, rest = 2) {
+  const set = layoutRows(config);
+  const held = typeof set === "number" ? rowsHeight(set) : ownHeight(config);
+  return Math.ceil((held ?? wholeRows(listHeight(config) + rest * (ROW_PX + ROW_GAP_PX))) / 50);
+}
+function filledHeights(rest, list, most) {
+  const content = rest + Math.min(list, most);
+  const card = wholeRows(content - 0.01);
+  return list > most ? { card, list: most + card - content } : { card };
+}
+
+// src/localize/languages/en.json
+var en_default = {
+  common: {
+    name: "GitHub repos card",
+    description: "The repositories the GitHub integration follows, with their versions, issues, pull requests and unreleased commits.",
+    invalid_configuration: "Invalid configuration. repos and exclude are lists of owner/repo names.",
+    removed_options: "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
+    invalid_rows: "Invalid rows. It must be a whole number of at least {min}.",
+    invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
+    invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
+    invalid_numbers_look: "Invalid numbers_look. It must be plain, rules or tiles.",
+    invalid_tap: "Invalid tap. It must be github or more_info.",
+    no_repos: "No repositories. Add them to the GitHub integration in Home Assistant.",
+    none_shown: "No repositories to show.",
+    not_followed: "{repo} isn't followed by the GitHub integration.",
+    latest_release: "Latest release",
+    unreleased: "Commits after this release",
+    unreleased_count_one: "{count} commit after this release",
+    unreleased_count_other: "{count} commits after this release",
+    quiet_one: "{count} repo with nothing to do",
+    quiet_other: "{count} repos with nothing to do",
+    owner_repos_one: "{count} repo",
+    owner_repos_other: "{count} repos"
+  },
+  numbers: {
+    issues_count: "Open issues",
+    pulls_count: "Open pull requests",
+    merged_pulls_count: "Merged pull requests",
+    discussions_count: "Discussions",
+    stargazers_count: "Stars",
+    forks_count: "Forks",
+    subscribers_count: "Watchers",
+    latest_release_downloads: "Downloads of the latest release"
+  },
+  editor: {
+    title: "Title",
+    icon: "Icon",
+    repos: "Repositories",
+    repos_helper: "Only these, as owner/repo. All followed repositories when left empty.",
+    exclude: "Leave out",
+    exclude_helper: "Repositories the card doesn't show.",
+    numbers: "Numbers",
+    show_issues: "Open issues",
+    show_pull_requests: "Open pull requests",
+    show_merged_pull_requests: "Merged pull requests",
+    show_discussions: "Discussions",
+    show_stars: "Stars",
+    show_forks: "Forks",
+    show_watchers: "Watchers",
+    show_downloads: "Downloads of the latest release",
+    numbers_look: "Look of the numbers",
+    numbers_look_plain: "Centred only",
+    numbers_look_rules: "Rules between them",
+    numbers_look_tiles: "Tiles",
+    folding: "Folding",
+    fold_quiet: "Fold the repositories with nothing to do",
+    fold_quiet_helper: "Those with something to do come first, and the rest fold into one line that opens on a tap.",
+    todo_issues: "An open issue is something to do",
+    todo_pull_requests: "An open pull request is something to do",
+    todo_unreleased: "Commits after the latest release are something to do",
+    unreleased_entity: "Sensor of unreleased work",
+    unreleased_entity_helper: "For repositories whose default branch only moves at a release.",
+    tap: "Tap",
+    tap_github: "Open the repository on GitHub",
+    tap_more_info: "Show more info",
+    list_rows: "Greatest height of the list, in rows",
+    list_rows_helper: "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets."
+  }
+};
+
+// src/localize/languages/fi.json
+var fi_default = {
+  common: {
+    name: "GitHub-repokortti",
+    description: "GitHub-integraation seuraamat repot, niiden versiot, seikat, vetopyynn\xF6t ja julkaisemattomat muutokset.",
+    invalid_configuration: "Virheelliset asetukset. repos ja exclude ovat listoja muodossa omistaja/repo.",
+    removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne. Lis\xE4tietoja README:n p\xE4ivitysosiosta.",
+    invalid_rows: "Virheellinen rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n {min}.",
+    invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
+    invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
+    invalid_numbers_look: "Virheellinen numbers_look. Sen on oltava plain, rules tai tiles.",
+    invalid_tap: "Virheellinen tap. Sen on oltava github tai more_info.",
+    no_repos: "Ei repoja. Lis\xE4\xE4 ne Home Assistantin GitHub-integraatioon.",
+    none_shown: "Ei n\xE4ytett\xE4vi\xE4 repoja.",
+    not_followed: "GitHub-integraatio ei seuraa repoa {repo}.",
+    latest_release: "Viimeisin julkaisu",
+    unreleased: "Muutoksia t\xE4m\xE4n julkaisun j\xE4lkeen",
+    unreleased_count_one: "{count} muutos t\xE4m\xE4n julkaisun j\xE4lkeen",
+    unreleased_count_other: "{count} muutosta t\xE4m\xE4n julkaisun j\xE4lkeen",
+    quiet_one: "{count} repo ilman teht\xE4v\xE4\xE4",
+    quiet_other: "{count} repoa ilman teht\xE4v\xE4\xE4",
+    owner_repos_one: "{count} repo",
+    owner_repos_other: "{count} repoa"
+  },
+  numbers: {
+    issues_count: "Avoimet seikat",
+    pulls_count: "Avoimet vetopyynn\xF6t",
+    merged_pulls_count: "Yhdistetyt vetopyynn\xF6t",
+    discussions_count: "Keskustelut",
+    stargazers_count: "T\xE4hdet",
+    forks_count: "Haaraumat",
+    subscribers_count: "Seuraajat",
+    latest_release_downloads: "Viimeisimm\xE4n julkaisun lataukset"
+  },
+  editor: {
+    title: "Otsikko",
+    icon: "Kuvake",
+    repos: "Repot",
+    repos_helper: "Vain n\xE4m\xE4, muodossa omistaja/repo. Tyhj\xE4n\xE4 kaikki seuratut repot.",
+    exclude: "J\xE4t\xE4 pois",
+    exclude_helper: "Repot, joita kortti ei n\xE4yt\xE4.",
+    numbers: "Luvut",
+    show_issues: "Avoimet seikat",
+    show_pull_requests: "Avoimet vetopyynn\xF6t",
+    show_merged_pull_requests: "Yhdistetyt vetopyynn\xF6t",
+    show_discussions: "Keskustelut",
+    show_stars: "T\xE4hdet",
+    show_forks: "Haaraumat",
+    show_watchers: "Seuraajat",
+    show_downloads: "Viimeisimm\xE4n julkaisun lataukset",
+    numbers_look: "Lukujen ulkoasu",
+    numbers_look_plain: "Vain keskitetty",
+    numbers_look_rules: "Pystyviivat v\xE4liss\xE4",
+    numbers_look_tiles: "Laatat",
+    folding: "Taitto",
+    fold_quiet: "Taita repot, joilla ei ole teht\xE4v\xE4\xE4",
+    fold_quiet_helper: "Repot, joilla on teht\xE4v\xE4\xE4, tulevat ensin, ja muut taittuvat yhdeksi riviksi, joka avautuu napautuksella.",
+    todo_issues: "Avoin seikka on teht\xE4v\xE4",
+    todo_pull_requests: "Avoin vetopyynt\xF6 on teht\xE4v\xE4",
+    todo_unreleased: "Muutokset viimeisimm\xE4n julkaisun j\xE4lkeen ovat teht\xE4v\xE4",
+    unreleased_entity: "Julkaisemattomien muutosten sensori",
+    unreleased_entity_helper: "Repoille, joiden oletushaara liikkuu vain julkaisun yhteydess\xE4.",
+    tap: "Napautus",
+    tap_github: "Avaa repo GitHubissa",
+    tap_more_info: "N\xE4yt\xE4 lis\xE4tiedot",
+    list_rows: "Listan suurin korkeus rivein\xE4",
+    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivik\xE4sitett\xE4. Tarkoitettu k\xE4ytett\xE4v\xE4ksi, kun kortin korkeus s\xE4\xE4tyy automaattisesti. T\xE4ll\xE4 asetuksella voit rajoittaa kortin enimm\xE4iskorkeutta."
+  }
+};
+
+// src/localize/localize.ts
+var FILES = { "./languages/en.json": en_default, "./languages/fi.json": fi_default };
+var LANGUAGES = Object.fromEntries(
+  Object.entries(FILES).map(([path, table]) => [path.replace(/^.*\/|\.json$/g, "").toLowerCase(), table])
+);
+var LANGUAGE_CODES = Object.keys(LANGUAGES).sort();
+function translate(language, key2) {
+  for (const code of languageCodes(language)) {
+    const text = read(LANGUAGES[code], key2);
+    if (text !== void 0) {
+      return text;
+    }
+  }
+  return read(LANGUAGES.en, key2) ?? key2;
+}
+function languageCodes(language) {
+  const tag = (language ?? "en").trim().toLowerCase().replace(/_/g, "-");
+  const base = tag.split("-")[0];
+  return tag === base ? [base] : [tag, base];
+}
+function read(table, key2) {
+  let value = table;
+  for (const part of key2.split(".")) {
+    if (value === null || typeof value !== "object") {
+      return void 0;
+    }
+    value = value[part];
+  }
+  return typeof value === "string" ? value : void 0;
+}
+function browserLanguage() {
+  return document.documentElement.lang || navigator.language || "en";
+}
+
+// src/repos.ts
+var FULL_NAME = /^([^/\s]+)\/([^/\s]+)$/;
+var COMMIT_URL = /\/commit\/([0-9a-f]{40})$/i;
+function githubSensors(hass) {
+  const devices = /* @__PURE__ */ new Map();
+  for (const entry of Object.values(hass.entities ?? {})) {
+    if (!entry || entry.platform !== "github" || !entry.device_id || !entry.translation_key) {
+      continue;
+    }
+    const keys = devices.get(entry.device_id) ?? /* @__PURE__ */ new Map();
+    keys.set(entry.translation_key, entry.entity_id);
+    devices.set(entry.device_id, keys);
+  }
+  return devices;
+}
+function reposOf(hass, unreleasedEntity) {
+  const repos = [];
+  const ahead = commitsAhead(known(hass.states[unreleasedEntity ?? ""]));
+  for (const [deviceId, keys] of githubSensors(hass)) {
+    const match = FULL_NAME.exec(hass.devices?.[deviceId]?.name ?? "");
+    if (!match) {
+      continue;
+    }
+    const [fullName, owner, name] = match;
+    const state = (key2) => known(hass.states[keys.get(key2) ?? ""]);
+    const numbers = {};
+    for (const { key: key2 } of NUMBERS) {
+      const value = Number(state(key2)?.state);
+      if (state(key2) && Number.isFinite(value)) {
+        numbers[key2] = value;
       }
     }
+    const release = state("latest_release");
+    const version = typeof release?.attributes.tag === "string" ? release.attributes.tag : void 0;
+    const commits = ahead.get(key(fullName));
+    repos.push({
+      owner,
+      name,
+      fullName,
+      url: `https://github.com/${fullName}`,
+      version,
+      unreleased: !!version && (commits !== void 0 ? commits > 0 : hasUnreleased(state("latest_tag"), state("latest_commit"))),
+      commits,
+      numbers,
+      // A repo with no release would open on a sensor that only says it is unavailable.
+      entity: (release ? keys.get("latest_release") : void 0) ?? keys.get("latest_commit") ?? [...keys.values()][0]
+    });
+  }
+  return sortRepos(repos);
+}
+function hasUnreleased(tag, commit) {
+  const tagCommit = COMMIT_URL.exec(String(tag?.attributes.url ?? ""))?.[1];
+  const head = commit?.attributes.sha;
+  return !!tagCommit && typeof head === "string" && tagCommit.toLowerCase() !== head.toLowerCase();
+}
+function commitsAhead(entity) {
+  const ahead = /* @__PURE__ */ new Map();
+  const nodes = entity?.attributes.nodes;
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    const commits = node?.defaultBranchRef?.compare?.aheadBy;
+    if (typeof node?.nameWithOwner === "string" && typeof commits === "number") {
+      ahead.set(key(node.nameWithOwner), commits);
+    }
+  }
+  return ahead;
+}
+var key = (name) => name.trim().toLowerCase();
+var compare = (a3, b3) => a3.localeCompare(b3, "en", { sensitivity: "base", numeric: true });
+function sortRepos(repos) {
+  return [...repos].sort((a3, b3) => compare(a3.name, b3.name) || compare(a3.owner, b3.owner));
+}
+function byOwner(repos) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const repo of repos) {
+    const owner = repo.owner.toLowerCase();
+    groups.set(owner, [...groups.get(owner) ?? [], repo]);
+  }
+  return [...groups.values()].map((group) => ({ owner: group[0].owner, repos: group })).sort((a3, b3) => compare(a3.owner, b3.owner));
+}
+function selectRepos(repos, config) {
+  const excluded = new Set((config.exclude ?? []).map(key));
+  let shown = repos;
+  let missing = [];
+  if (config.repos?.length) {
+    const wanted = new Set(config.repos.map(key));
+    shown = repos.filter((repo) => wanted.has(key(repo.fullName)));
+    const found = new Set(shown.map((repo) => key(repo.fullName)));
+    missing = config.repos.filter((name) => !found.has(key(name)) && !excluded.has(key(name)));
+  }
+  return { shown: shown.filter((repo) => !excluded.has(key(repo.fullName))), missing };
+}
+function hasTodo(repo, config) {
+  if (!Object.keys(repo.numbers).length) {
+    return true;
+  }
+  return config.todo_issues !== false && (repo.numbers.issues_count ?? 0) > 0 || config.todo_pull_requests !== false && (repo.numbers.pulls_count ?? 0) > 0 || config.todo_unreleased !== false && repo.unreleased;
+}
+function shownNumbers(config) {
+  return NUMBERS.filter(({ option, shown }) => config[option] ?? shown);
+}
+function formatNumber(value, language) {
+  const options = value < 1e3 ? {} : { notation: "compact", maximumFractionDigits: 1 };
+  try {
+    return new Intl.NumberFormat(language.replace(/_/g, "-"), options).format(value);
+  } catch {
+    return new Intl.NumberFormat(void 0, options).format(value);
+  }
+}
+function known(entity) {
+  return entity && entity.state !== "unavailable" && entity.state !== "unknown" ? entity : void 0;
+}
+
+// src/editor.ts
+var DEFAULTS = {
+  ...Object.fromEntries(NUMBERS.map(({ option, shown }) => [option, shown])),
+  fold_quiet: false,
+  ...Object.fromEntries(TODOS.map((option) => [option, true])),
+  tap: DEFAULT_TAP,
+  numbers_look: DEFAULT_NUMBERS_LOOK,
+  list_rows: DEFAULT_LIST_ROWS
+};
+function schema(hass, config, text) {
+  const repos = { select: { multiple: true, custom_value: true, options: reposOf(hass).map((repo) => repo.fullName) } };
+  const booleans = (names) => names.map((name) => ({ name, selector: { boolean: {} } }));
+  const dropdown = (name, values) => ({
+    name,
+    required: true,
+    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } }
+  });
+  return [
+    { name: "title", selector: { text: {} } },
+    // The icon is in the title's row, so it has a field only while there is a title.
+    ...config.title ? [{ name: "icon", selector: { icon: {} } }] : [],
+    { name: "repos", selector: repos },
+    { name: "exclude", selector: repos },
+    {
+      type: "expandable",
+      name: "numbers",
+      flatten: true,
+      schema: [
+        ...booleans(NUMBERS.map(({ option }) => option)),
+        ...shownNumbers(config).length ? [dropdown("numbers_look", NUMBERS_LOOKS)] : []
+      ]
+    },
+    { type: "expandable", name: "folding", flatten: true, schema: booleans(["fold_quiet", ...config.fold_quiet ? TODOS : []]) },
+    { name: "unreleased_entity", selector: { entity: { domain: "sensor" } } },
+    dropdown("tap", TAPS),
+    // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
+    ...heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]
   ];
 }
-function scrollIndicatorData(config, fallback) {
-  return { ...config, scroll_indicator: scrollIndicator(config, fallback) };
-}
-function tidyScrollIndicator(config, fallback) {
-  const tidied = { ...config };
-  if (scrollIndicator(tidied, fallback) === fallback) {
-    delete tidied.scroll_indicator;
+var GithubReposCardEditor = class extends i4 {
+  constructor() {
+    super(...arguments);
+    this.config = { type: "custom:github-repos-card" };
   }
-  return tidied;
-}
+  setConfig(config) {
+    this.config = { ...config };
+  }
+  render() {
+    if (!this.hass) {
+      return A;
+    }
+    return b2`
+            <ha-form
+                .hass=${this.hass}
+                .data=${{ ...DEFAULTS, ...this.config }}
+                .schema=${schema(this.hass, this.config, (key2) => this.text(key2))}
+                .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
+                .computeHelper=${(entry) => this.helper(entry.name)}
+                @value-changed=${this.valueChanged}
+            ></ha-form>
+        `;
+  }
+  valueChanged(event) {
+    const config = { ...event.detail.value };
+    for (const key2 of Object.keys(config)) {
+      const value = config[key2];
+      if (value === DEFAULTS[key2] || value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) {
+        delete config[key2];
+      }
+    }
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+  text(key2) {
+    return translate(this.language(), key2);
+  }
+  helper(name) {
+    const key2 = `editor.${name}_helper`;
+    const helper = translate(this.language(), key2);
+    return helper === key2 ? void 0 : helper;
+  }
+  language() {
+    return this.hass?.locale?.language || this.hass?.language || browserLanguage();
+  }
+};
+__decorateClass([
+  n4({ attribute: false })
+], GithubReposCardEditor.prototype, "hass", 2);
+__decorateClass([
+  r5()
+], GithubReposCardEditor.prototype, "config", 2);
+GithubReposCardEditor = __decorateClass([
+  t3("github-repos-card-editor")
+], GithubReposCardEditor);
+
+// src/fade.ts
 var fadeStyles = i`
     .fades {
         --fade-length: min(24px, 25%);
@@ -657,27 +1072,46 @@ var fadeStyles = i`
     }
 
     .fade-top {
-        mask-image: linear-gradient(
-            to bottom,
-            #000 var(--fade-top-offset, 0px),
-            transparent var(--fade-top-offset, 0px),
-            #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px))
-        );
+        mask-image:
+            linear-gradient(
+                to bottom,
+                #000 var(--fade-top-offset, 0px),
+                transparent var(--fade-top-offset, 0px),
+                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px))
+            ),
+            linear-gradient(#000, #000);
     }
 
     .fade-bottom {
-        mask-image: linear-gradient(to top, transparent, #000 var(--fade-length, 24px));
+        mask-image: linear-gradient(to top, transparent, #000 var(--fade-length, 24px)), linear-gradient(#000, #000);
     }
 
     .fade-top.fade-bottom {
-        mask-image: linear-gradient(
-            to bottom,
-            #000 var(--fade-top-offset, 0px),
-            transparent var(--fade-top-offset, 0px),
-            #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)),
-            #000 calc(100% - var(--fade-length, 24px)),
-            transparent
-        );
+        mask-image:
+            linear-gradient(
+                to bottom,
+                #000 var(--fade-top-offset, 0px),
+                transparent var(--fade-top-offset, 0px),
+                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)),
+                #000 calc(100% - var(--fade-length, 24px)),
+                transparent
+            ),
+            linear-gradient(#000, #000);
+    }
+
+    /*
+     * The fade stops short of the part's own scrollbar, which a second layer keeps whole. --look-bar is what the bar
+     * takes, from look.ts, and nothing in a card without it.
+     */
+    .fade-top,
+    .fade-bottom {
+        mask-size:
+            calc(100% - var(--look-bar, 0px)) 100%,
+            var(--look-bar, 0px) 100%;
+        mask-position:
+            0 0,
+            100% 0;
+        mask-repeat: no-repeat;
     }
 
     /* Over the card's own scrollbar style, whatever its selector. */
@@ -759,498 +1193,107 @@ var ScrollFade = class {
   }
 };
 
-// src/height.ts
-var HEIGHT_MODES = ["auto", "fixed", "max"];
-var pixels = (value) => value == null || typeof value === "number" && Number.isFinite(value) && value > 0;
-function validHeight(config) {
-  return (config.height_mode == null || HEIGHT_MODES.includes(config.height_mode)) && pixels(config.height) && pixels(config.max_height);
-}
-function heightMode(config) {
-  return config.height_mode ?? (config.height ? "fixed" : config.max_height ? "max" : "auto");
-}
-var ROW_HEIGHT = 56;
-var ROW_GAP = 8;
-function heightStyle(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout === "grid" && typeof rows === "number") {
-    return "height: 100%";
-  }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return `height: ${Math.max(config.height, minimum)}px`;
-  }
-  return mode === "max" && config.max_height ? `max-height: ${Math.max(config.max_height, minimum)}px` : "";
-}
-function gridMinRows(minimum) {
-  return Math.max(1, Math.ceil((minimum + ROW_GAP) / (ROW_HEIGHT + ROW_GAP)));
-}
-function heightCardSize(config, content, minimum = 0) {
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return Math.max(1, Math.round(Math.max(config.height, minimum) / 50));
-  }
-  return mode === "max" && config.max_height ? Math.max(1, Math.min(content, Math.round(Math.max(config.max_height, minimum) / 50))) : content;
-}
+// src/look.ts
+var lookHeader = /* @__PURE__ */ (() => i`
+    .look-header {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        min-width: 0;
+    }
 
-// src/rows.ts
-var ROW_STEPS = ["full", "half"];
-var ROW_PX = 64;
-var ROW_GAP_PX = 8;
-function validRowStep(config) {
-  return config.row_step === void 0 || config.row_step === null || ROW_STEPS.includes(config.row_step);
-}
-var step = (config) => config.row_step === "half" ? ROW_PX / 2 : ROW_PX;
-var SLACK_PX = 0.01;
-function drawnScale(card) {
-  const layout = Number.parseFloat(getComputedStyle(card).width) || 0;
-  const drawn = card.getBoundingClientRect().width;
-  return layout > 0 && drawn > 0 ? drawn / layout : 1;
-}
-function filledHeight(content, config, limit = Infinity) {
-  return Math.min(Math.max(1, Math.ceil((content - SLACK_PX + ROW_GAP_PX) / step(config))) * step(config) - ROW_GAP_PX, limit);
-}
-function spareRoom(filled, content) {
-  return Math.max(0, Math.floor(filled - content + SLACK_PX));
-}
-function heldSpare(held, content) {
-  const spare = spareRoom(held, content);
-  return spare < ROW_PX ? spare : 0;
-}
-function fillLimit(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout !== "grid" || typeof rows === "number") {
-    return 0;
-  }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return 0;
-  }
-  if (mode !== "max" || !config.max_height) {
-    return Infinity;
-  }
-  const down = Math.floor((config.max_height + ROW_GAP_PX) / step(config)) * step(config) - ROW_GAP_PX;
-  return Math.max(down, filledHeight(minimum, config));
-}
-function filledStyle(config, layout, minimum, filled) {
-  const limit = fillLimit(config, layout, minimum);
-  if (!limit) {
-    return heightStyle(config, layout, minimum);
-  }
-  return [limit < Infinity && `max-height: ${limit}px`, filled && `min-height: ${filled}px`].filter(Boolean).join("; ");
-}
-function rowStepSchema(config, text) {
-  if (heightMode(config) === "fixed" && config.height) {
-    return [];
-  }
-  return [
-    {
-      name: "row_step",
-      selector: {
-        select: { mode: "dropdown", options: ROW_STEPS.map((value) => ({ value, label: text(`editor.row_step_${value}`) })) }
-      }
+    .look-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 20px;
+        line-height: 24px;
+        font-weight: 400;
+        color: var(--primary-text-color);
     }
-  ];
-}
-function rowStepData(config) {
-  return { ...config, row_step: config.row_step ?? "full" };
-}
-function tidyRowStep(config) {
-  const tidied = { ...config };
-  if (tidied.row_step !== "half" || heightMode(tidied) === "fixed" && tidied.height) {
-    delete tidied.row_step;
-  }
-  return tidied;
-}
 
-// src/localize/languages/en.json
-var en_default = {
-  common: {
-    name: "GitHub repos card",
-    description: "The repositories the GitHub integration follows, with their versions, issues, pull requests and unreleased commits.",
-    invalid_configuration: "Invalid configuration. repos and exclude are lists of owner/repo names.",
-    invalid_height: "Invalid height. height and max_height must be positive numbers of pixels, and height_mode auto, fixed or max.",
-    invalid_row_step: "Invalid rounding. row_step must be full or half.",
-    invalid_scroll_indicator: "Invalid scroll_indicator. It must be both, fade or scrollbar.",
-    no_repos: "No repositories. Add them to the GitHub integration in Home Assistant.",
-    none_shown: "No repositories to show.",
-    not_followed: "{repo} isn't followed by the GitHub integration.",
-    latest_release: "Latest release",
-    unreleased: "Commits after this release",
-    quiet_one: "{count} repo with nothing to do",
-    quiet_other: "{count} repos with nothing to do",
-    owner_repos_one: "{count} repo",
-    owner_repos_other: "{count} repos"
-  },
-  numbers: {
-    issues_count: "Open issues",
-    pulls_count: "Open pull requests",
-    merged_pulls_count: "Merged pull requests",
-    discussions_count: "Discussions",
-    stargazers_count: "Stars",
-    forks_count: "Forks",
-    subscribers_count: "Watchers",
-    latest_release_downloads: "Downloads of the latest release"
-  },
-  editor: {
-    title: "Title",
-    repos: "Repositories",
-    repos_helper: "Only these, as owner/repo. All followed repositories when left empty.",
-    exclude: "Leave out",
-    exclude_helper: "Repositories the card doesn't show.",
-    numbers: "Numbers",
-    show_issues: "Open issues",
-    show_pull_requests: "Open pull requests",
-    show_merged_pull_requests: "Merged pull requests",
-    show_discussions: "Discussions",
-    show_stars: "Stars",
-    show_forks: "Forks",
-    show_watchers: "Watchers",
-    show_downloads: "Downloads of the latest release",
-    folding: "Folding",
-    fold_quiet: "Fold the repositories with nothing to do",
-    fold_quiet_helper: "Those with something to do come first, and the rest fold into one line that opens on a tap.",
-    todo_issues: "An open issue is something to do",
-    todo_pull_requests: "An open pull request is something to do",
-    todo_unreleased: "Commits after the latest release are something to do",
-    unreleased_entity: "Sensor of unreleased work",
-    unreleased_entity_helper: "For repositories whose default branch only moves at a release.",
-    tap: "Tap",
-    tap_github: "Open the repository on GitHub",
-    tap_more_info: "Show more info",
-    language: "Language",
-    language_helper: "Home Assistant's language when left empty.",
-    row_step: "Rounding in a sections view",
-    row_step_helper: "With automatic row height, the card's height is rounded up to whole rows, or to half rows to save space.",
-    row_step_full: "Whole rows",
-    row_step_half: "Half rows",
-    scroll_indicator: "Scrolling",
-    scroll_indicator_helper: "Shown when the card's height is limited and its content doesn't all fit",
-    scroll_indicator_both: "Faded edge and scrollbar",
-    scroll_indicator_fade: "Faded edge",
-    scroll_indicator_scrollbar: "Scrollbar"
-  }
-};
+    /* Flex boxes without a line height: an inline icon's line box sits it below the disc's centre. */
+    .look-disc {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--look-state, var(--secondary-text-color)) 16%, transparent);
+        color: var(--look-state, var(--state-icon-color, var(--secondary-text-color)));
+        --mdc-icon-size: 20px;
+    }
 
-// src/localize/languages/fi.json
-var fi_default = {
-  common: {
-    name: "GitHub-repokortti",
-    description: "GitHub-integraation seuraamat repot, niiden versiot, seikat, vetopyynn\xF6t ja julkaisemattomat muutokset.",
-    invalid_configuration: "Virheelliset asetukset. repos ja exclude ovat listoja muodossa omistaja/repo.",
-    invalid_height: "Virheellinen korkeus. Korkeuksien (height ja max_height) on oltava positiivisia lukuja pikselein\xE4, ja korkeustilan (height_mode) auto, fixed tai max.",
-    invalid_row_step: "Virheellinen py\xF6ristys. Py\xF6ristyksen (row_step) on oltava full tai half.",
-    invalid_scroll_indicator: "Virheellinen scroll_indicator. Sen on oltava both, fade tai scrollbar.",
-    no_repos: "Ei repoja. Lis\xE4\xE4 ne Home Assistantin GitHub-integraatioon.",
-    none_shown: "Ei n\xE4ytett\xE4vi\xE4 repoja.",
-    not_followed: "GitHub-integraatio ei seuraa repoa {repo}.",
-    latest_release: "Viimeisin julkaisu",
-    unreleased: "Muutoksia t\xE4m\xE4n julkaisun j\xE4lkeen",
-    quiet_one: "{count} repo ilman teht\xE4v\xE4\xE4",
-    quiet_other: "{count} repoa ilman teht\xE4v\xE4\xE4",
-    owner_repos_one: "{count} repo",
-    owner_repos_other: "{count} repoa"
-  },
-  numbers: {
-    issues_count: "Avoimet seikat",
-    pulls_count: "Avoimet vetopyynn\xF6t",
-    merged_pulls_count: "Yhdistetyt vetopyynn\xF6t",
-    discussions_count: "Keskustelut",
-    stargazers_count: "T\xE4hdet",
-    forks_count: "Haaraumat",
-    subscribers_count: "Seuraajat",
-    latest_release_downloads: "Viimeisimm\xE4n julkaisun lataukset"
-  },
-  editor: {
-    title: "Otsikko",
-    repos: "Repot",
-    repos_helper: "Vain n\xE4m\xE4, muodossa omistaja/repo. Tyhj\xE4n\xE4 kaikki seuratut repot.",
-    exclude: "J\xE4t\xE4 pois",
-    exclude_helper: "Repot, joita kortti ei n\xE4yt\xE4.",
-    numbers: "Luvut",
-    show_issues: "Avoimet seikat",
-    show_pull_requests: "Avoimet vetopyynn\xF6t",
-    show_merged_pull_requests: "Yhdistetyt vetopyynn\xF6t",
-    show_discussions: "Keskustelut",
-    show_stars: "T\xE4hdet",
-    show_forks: "Haaraumat",
-    show_watchers: "Seuraajat",
-    show_downloads: "Viimeisimm\xE4n julkaisun lataukset",
-    folding: "Taitto",
-    fold_quiet: "Taita repot, joilla ei ole teht\xE4v\xE4\xE4",
-    fold_quiet_helper: "Repot, joilla on teht\xE4v\xE4\xE4, tulevat ensin, ja muut taittuvat yhdeksi riviksi, joka avautuu napautuksella.",
-    todo_issues: "Avoin seikka on teht\xE4v\xE4",
-    todo_pull_requests: "Avoin vetopyynt\xF6 on teht\xE4v\xE4",
-    todo_unreleased: "Muutokset viimeisimm\xE4n julkaisun j\xE4lkeen ovat teht\xE4v\xE4",
-    unreleased_entity: "Julkaisemattomien muutosten sensori",
-    unreleased_entity_helper: "Repoille, joiden oletushaara liikkuu vain julkaisun yhteydess\xE4.",
-    tap: "Napautus",
-    tap_github: "Avaa repo GitHubissa",
-    tap_more_info: "N\xE4yt\xE4 lis\xE4tiedot",
-    language: "Kieli",
-    language_helper: "Tyhj\xE4n\xE4 Home Assistantin kieli.",
-    row_step: "Py\xF6ristys osioihin jaetussa n\xE4kym\xE4ss\xE4",
-    row_step_helper: "Automaattisella rivikorkeudella kortin korkeus py\xF6ristet\xE4\xE4n yl\xF6sp\xE4in kokonaisiin riveihin, tai tilan s\xE4\xE4st\xE4miseksi puolikkaisiin riveihin.",
-    row_step_full: "Kokonaisiin riveihin",
-    row_step_half: "Puolikkaisiin riveihin",
-    scroll_indicator: "Vieritys",
-    scroll_indicator_helper: "N\xE4kyy, kun kortin korkeus on rajattu eik\xE4 koko sis\xE4lt\xF6 mahdu siihen",
-    scroll_indicator_both: "H\xE4ivytetty reuna ja vierityspalkki",
-    scroll_indicator_fade: "H\xE4ivytetty reuna",
-    scroll_indicator_scrollbar: "Vierityspalkki"
-  }
-};
+    .look-disc ha-icon {
+        display: flex;
+    }
 
-// src/localize/localize.ts
-var FILES = { "./languages/en.json": en_default, "./languages/fi.json": fi_default };
-var LANGUAGES = Object.fromEntries(
-  Object.entries(FILES).map(([path, table]) => [path.replace(/^.*\/|\.json$/g, "").toLowerCase(), table])
-);
-var LANGUAGE_CODES = Object.keys(LANGUAGES).sort();
-function translate(language, key2) {
-  for (const code of languageCodes(language)) {
-    const text = read(LANGUAGES[code], key2);
-    if (text !== void 0) {
-      return text;
+    /* The title's 24 px line ends 4 px above the row's end, so this line starts 2 px under it. */
+    .look-sub {
+        flex: none;
+        min-width: 0;
+        margin-top: -2px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--secondary-text-color);
     }
-  }
-  return read(LANGUAGES.en, key2) ?? key2;
-}
-function languageCodes(language) {
-  const tag = (language ?? "en").trim().toLowerCase().replace(/_/g, "-");
-  const base = tag.split("-")[0];
-  return tag === base ? [base] : [tag, base];
-}
-function read(table, key2) {
-  let value = table;
-  for (const part of key2.split(".")) {
-    if (value === null || typeof value !== "object") {
-      return void 0;
-    }
-    value = value[part];
-  }
-  return typeof value === "string" ? value : void 0;
-}
-function browserLanguage() {
-  return document.documentElement.lang || navigator.language || "en";
-}
 
-// src/repos.ts
-var FULL_NAME = /^([^/\s]+)\/([^/\s]+)$/;
-var COMMIT_URL = /\/commit\/([0-9a-f]{40})$/i;
-function githubSensors(hass) {
-  const devices = /* @__PURE__ */ new Map();
-  for (const entry of Object.values(hass.entities ?? {})) {
-    if (!entry || entry.platform !== "github" || !entry.device_id || !entry.translation_key) {
-      continue;
+    /* Indented to the title: the disc and the gap. */
+    .look-header:has(.look-disc) + .look-sub {
+        padding-inline-start: 40px;
     }
-    const keys = devices.get(entry.device_id) ?? /* @__PURE__ */ new Map();
-    keys.set(entry.translation_key, entry.entity_id);
-    devices.set(entry.device_id, keys);
-  }
-  return devices;
-}
-function reposOf(hass, unreleasedEntity) {
-  const repos = [];
-  const ahead = commitsAhead(known(hass.states[unreleasedEntity ?? ""]));
-  for (const [deviceId, keys] of githubSensors(hass)) {
-    const match = FULL_NAME.exec(hass.devices?.[deviceId]?.name ?? "");
-    if (!match) {
-      continue;
+`)();
+var lookScroll = /* @__PURE__ */ (() => i`
+    .look-scroll {
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        scrollbar-color: auto;
+        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
+        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
     }
-    const [fullName, owner, name] = match;
-    const state = (key2) => known(hass.states[keys.get(key2) ?? ""]);
-    const numbers = {};
-    for (const { key: key2 } of NUMBERS) {
-      const value = Number(state(key2)?.state);
-      if (state(key2) && Number.isFinite(value)) {
-        numbers[key2] = value;
-      }
-    }
-    const release = state("latest_release");
-    const version = typeof release?.attributes.tag === "string" ? release.attributes.tag : void 0;
-    const commits = ahead.get(key(fullName));
-    repos.push({
-      owner,
-      name,
-      fullName,
-      url: `https://github.com/${fullName}`,
-      version,
-      unreleased: !!version && (commits !== void 0 ? commits > 0 : hasUnreleased(state("latest_tag"), state("latest_commit"))),
-      numbers,
-      // A repo with no release would open on a sensor that only says it is unavailable.
-      entity: (release ? keys.get("latest_release") : void 0) ?? keys.get("latest_commit") ?? [...keys.values()][0]
-    });
-  }
-  return sortRepos(repos);
-}
-function hasUnreleased(tag, commit) {
-  const tagCommit = COMMIT_URL.exec(String(tag?.attributes.url ?? ""))?.[1];
-  const head = commit?.attributes.sha;
-  return !!tagCommit && typeof head === "string" && tagCommit.toLowerCase() !== head.toLowerCase();
-}
-function commitsAhead(entity) {
-  const ahead = /* @__PURE__ */ new Map();
-  const nodes = entity?.attributes.nodes;
-  for (const node of Array.isArray(nodes) ? nodes : []) {
-    const commits = node?.defaultBranchRef?.compare?.aheadBy;
-    if (typeof node?.nameWithOwner === "string" && typeof commits === "number") {
-      ahead.set(key(node.nameWithOwner), commits);
-    }
-  }
-  return ahead;
-}
-var key = (name) => name.trim().toLowerCase();
-var compare = (a3, b3) => a3.localeCompare(b3, "en", { sensitivity: "base", numeric: true });
-function sortRepos(repos) {
-  return [...repos].sort((a3, b3) => compare(a3.name, b3.name) || compare(a3.owner, b3.owner));
-}
-function byOwner(repos) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const repo of repos) {
-    const owner = repo.owner.toLowerCase();
-    groups.set(owner, [...groups.get(owner) ?? [], repo]);
-  }
-  return [...groups.values()].map((group) => ({ owner: group[0].owner, repos: group })).sort((a3, b3) => compare(a3.owner, b3.owner));
-}
-function selectRepos(repos, config) {
-  const excluded = new Set((config.exclude ?? []).map(key));
-  let shown = repos;
-  let missing = [];
-  if (config.repos?.length) {
-    const wanted = new Set(config.repos.map(key));
-    shown = repos.filter((repo) => wanted.has(key(repo.fullName)));
-    const found = new Set(shown.map((repo) => key(repo.fullName)));
-    missing = config.repos.filter((name) => !found.has(key(name)) && !excluded.has(key(name)));
-  }
-  return { shown: shown.filter((repo) => !excluded.has(key(repo.fullName))), missing };
-}
-function hasTodo(repo, config) {
-  if (!Object.keys(repo.numbers).length) {
-    return true;
-  }
-  return config.todo_issues !== false && (repo.numbers.issues_count ?? 0) > 0 || config.todo_pull_requests !== false && (repo.numbers.pulls_count ?? 0) > 0 || config.todo_unreleased !== false && repo.unreleased;
-}
-function shownNumbers(config) {
-  return NUMBERS.filter(({ option, shown }) => config[option] ?? shown);
-}
-function formatNumber(value, language) {
-  const options = value < 1e3 ? {} : { notation: "compact", maximumFractionDigits: 1 };
-  try {
-    return new Intl.NumberFormat(language.replace(/_/g, "-"), options).format(value);
-  } catch {
-    return new Intl.NumberFormat(void 0, options).format(value);
-  }
-}
-function known(entity) {
-  return entity && entity.state !== "unavailable" && entity.state !== "unknown" ? entity : void 0;
-}
 
-// src/editor.ts
-var DEFAULTS = {
-  ...Object.fromEntries(NUMBERS.map(({ option, shown }) => [option, shown])),
-  fold_quiet: false,
-  ...Object.fromEntries(TODOS.map((option) => [option, true])),
-  tap: DEFAULT_TAP
-};
-function languageName(code, viewer) {
-  try {
-    const name = new Intl.DisplayNames([viewer], { type: "language" }).of(code);
-    return name ? name.charAt(0).toUpperCase() + name.slice(1) : code;
-  } catch {
-    return code;
-  }
-}
-function schema(hass, config, language, text) {
-  const repos = { select: { multiple: true, custom_value: true, options: reposOf(hass).map((repo) => repo.fullName) } };
-  const booleans = (names) => names.map((name) => ({ name, selector: { boolean: {} } }));
-  return [
-    { name: "title", selector: { text: {} } },
-    { name: "repos", selector: repos },
-    { name: "exclude", selector: repos },
-    {
-      type: "expandable",
-      name: "numbers",
-      flatten: true,
-      schema: [{ type: "grid", name: "", schema: booleans(NUMBERS.map(({ option }) => option)) }]
-    },
-    { type: "expandable", name: "folding", flatten: true, schema: booleans(["fold_quiet", ...TODOS]) },
-    { name: "unreleased_entity", selector: { entity: { domain: "sensor" } } },
-    {
-      name: "tap",
-      selector: {
-        select: {
-          mode: "dropdown",
-          options: ["github", "more_info"].map((value) => ({ value, label: text(`editor.tap_${value}`) }))
+    .look-scroll::-webkit-scrollbar {
+        width: 4px;
+    }
+
+    .look-scroll::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
+    }
+
+    .look-scroll::-webkit-scrollbar-thumb:hover {
+        background: var(--secondary-text-color);
+    }
+
+    /* While a fold slides, set by the card on an ancestor, the thumb would change size on every frame. */
+    .look-sliding .look-scroll::-webkit-scrollbar-thumb {
+        background: transparent;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        .look-scroll {
+            scrollbar-width: thin;
+            scrollbar-color: color-mix(in srgb, var(--secondary-text-color) 45%, transparent) transparent;
         }
-      }
-    },
-    {
-      name: "language",
-      selector: {
-        select: {
-          mode: "dropdown",
-          options: LANGUAGE_CODES.map((code) => ({ value: code, label: languageName(code, language) }))
-        }
-      }
-    },
-    ...rowStepSchema(config, text),
-    ...scrollIndicatorSchema(text)
-  ];
+    }
+`)();
+function markBar(host, scroller) {
+  host.style.setProperty("--look-bar", `${scroller ? scroller.offsetWidth - scroller.clientWidth : 0}px`);
 }
-var GithubReposCardEditor = class extends i4 {
-  constructor() {
-    super(...arguments);
-    this.config = { type: "custom:github-repos-card" };
+function revealIn(scroller, first, last) {
+  const box = scroller.getBoundingClientRect();
+  const down = Math.min(last.getBoundingClientRect().bottom - box.bottom, first.getBoundingClientRect().top - box.top);
+  if (down > 0) {
+    scroller.scrollBy({ top: down, behavior: "smooth" });
   }
-  setConfig(config) {
-    this.config = { ...config };
-  }
-  render() {
-    if (!this.hass) {
-      return A;
-    }
-    return b2`
-            <ha-form
-                .hass=${this.hass}
-                .data=${{ ...DEFAULTS, ...scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR) }}
-                .schema=${schema(this.hass, this.config, this.language(), (key2) => this.text(key2))}
-                .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
-                .computeHelper=${(entry) => this.helper(entry.name)}
-                @value-changed=${this.valueChanged}
-            ></ha-form>
-        `;
-  }
-  valueChanged(event) {
-    const config = tidyScrollIndicator(tidyRowStep(event.detail.value), DEFAULT_SCROLL_INDICATOR);
-    for (const key2 of Object.keys(config)) {
-      const value = config[key2];
-      if (value === DEFAULTS[key2] || value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) {
-        delete config[key2];
-      }
-    }
-    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
-  }
-  text(key2) {
-    return translate(this.language(), key2);
-  }
-  helper(name) {
-    const key2 = `editor.${name}_helper`;
-    const helper = translate(this.language(), key2);
-    return helper === key2 ? void 0 : helper;
-  }
-  language() {
-    return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
-  }
-};
-__decorateClass([
-  n4({ attribute: false })
-], GithubReposCardEditor.prototype, "hass", 2);
-__decorateClass([
-  r5()
-], GithubReposCardEditor.prototype, "config", 2);
-GithubReposCardEditor = __decorateClass([
-  t3("github-repos-card-editor")
-], GithubReposCardEditor);
+}
 
 // src/github-repos-card.ts
 console.info(
@@ -1260,9 +1303,21 @@ console.info(
   "color: white; font-weight: bold; background: dimgray"
 );
 var MIN_COLUMNS = 9;
-var WHOLE_SECTION_PX = 286;
-var TITLE_GAP_PX = 8;
+var MIN_ROWS = 2;
+var NARROW_PX = 400;
+var PART_GAP_PX = 10;
+var SLACK_PX = 0.01;
 var COLOURED = { stargazers_count: "stars", issues_count: "issues", pulls_count: "pulls" };
+var px = (value) => parseFloat(value) || 0;
+var layoutWidth = (part) => px(getComputedStyle(part).width);
+function slideLeft(list) {
+  const fold = list.querySelector(".fold");
+  if (!fold) {
+    return 0;
+  }
+  const full = fold.classList.contains("open") ? fold.firstElementChild?.scrollHeight ?? 0 : 0;
+  return full - fold.getBoundingClientRect().height;
+}
 var registry = window;
 registry.customCards = registry.customCards ?? [];
 registry.customCards.push({
@@ -1277,13 +1332,13 @@ var GithubReposCard = class extends i4 {
     super();
     this.open = false;
     this.sliding = false;
-    this.filled = 0;
-    this.spare = 0;
-    /** Whether any shown repo has a version, so one without keeps the version's place on one line. */
-    this.versions = false;
     this.oneLine = false;
     this.narrow = false;
+    /** Whether any shown repo has a version, so one without keeps the version's place on one line. */
+    this.versions = false;
     this.sensors = [];
+    /** The longest version and the longest number shown, in characters, which size their columns. */
+    this.chars = { version: 0, number: 1 };
     this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
     this.toggle = () => {
       this.open = !this.open;
@@ -1291,16 +1346,23 @@ var GithubReposCard = class extends i4 {
       window.clearTimeout(this.slideTimer);
       this.slideTimer = window.setTimeout(() => this.sliding = false, 1e3);
     };
+    /** The quiet repos that have slid open are scrolled into view, with the line that opened them. */
     this.slid = (event) => {
-      if (event.propertyName === "grid-template-rows" && event.target === event.currentTarget) {
-        window.clearTimeout(this.slideTimer);
-        this.sliding = false;
+      const fold = event.target;
+      if (event.propertyName !== "grid-template-rows" || !fold.classList?.contains("fold")) {
+        return;
+      }
+      window.clearTimeout(this.slideTimer);
+      this.sliding = false;
+      const line = fold.previousElementSibling;
+      if (this.open && line instanceof HTMLElement && event.currentTarget instanceof HTMLElement) {
+        revealIn(event.currentTarget, line, fold);
       }
     };
     new ScrollFade(
       this,
-      () => this.heightStyle() ? this.renderRoot.querySelectorAll(".repos") : [],
-      () => scrollIndicator(this.config ?? {}, DEFAULT_SCROLL_INDICATOR)
+      () => this.renderRoot.querySelectorAll(".list"),
+      () => this.config?.hide_scrollbar ? "fade" : "both"
     );
   }
   static getConfigElement() {
@@ -1311,55 +1373,47 @@ var GithubReposCard = class extends i4 {
     return {};
   }
   setConfig(config) {
+    const error = (key2, values = {}) => new Error(
+      Object.entries(values).reduce(
+        (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+        translate(browserLanguage(), key2)
+      )
+    );
     const lists = [config?.repos, config?.exclude];
     if (!config || config.unreleased_entity !== void 0 && typeof config.unreleased_entity !== "string" || lists.some((list) => list !== void 0 && (!Array.isArray(list) || list.some((name) => typeof name !== "string")))) {
-      throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
+      throw error("common.invalid_configuration");
     }
-    if (!validHeight(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_height"));
+    const removed = removedOptions(config);
+    if (removed.length > 0) {
+      throw error("common.removed_options", { options: removed.join(", ") });
     }
-    if (!validRowStep(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_row_step"));
+    if (config.numbers_look != null && !NUMBERS_LOOKS.includes(config.numbers_look)) {
+      throw error("common.invalid_numbers_look");
     }
-    if (!validScrollIndicator(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_scroll_indicator"));
+    if (config.tap != null && !TAPS.includes(config.tap)) {
+      throw error("common.invalid_tap");
+    }
+    if (!validRows(config, MIN_ROWS)) {
+      throw error("common.invalid_rows", { min: MIN_ROWS });
+    }
+    if (!validHeight(config, MIN_ROWS)) {
+      throw error("common.invalid_height", { min: rowsHeight(MIN_ROWS) });
+    }
+    if (!validListRows(config)) {
+      throw error("common.invalid_list_rows");
     }
     this.config = { ...config };
   }
   getCardSize() {
-    return heightCardSize(
-      this.config ?? {},
-      1 + (this.hass && this.config ? selectRepos(reposOf(this.hass, this.config.unreleased_entity), this.config).shown.length : 3),
-      this.minimumHeight()
-    );
-  }
-  /** In a sections view the card takes a whole section by default and is never narrower than three quarters of one. */
-  getGridOptions() {
-    return { columns: 12, min_columns: MIN_COLUMNS, rows: "auto", min_rows: gridMinRows(this.minimumHeight()) };
+    return cardSize(this.config ?? {});
   }
   /**
-   * In pixels, the lowest a card held to a height gets: its padding and the title, which a held card keeps to one line
-   * (56 px, or 24 without a title), and one repo. A repo is its padding and two lines of numbers with its name (65 px
-   * and 20 a line), or with no numbers its name alone, within a row of 32 px. The name counts as one line on a whole
-   * section's width and as two on fewer columns or when measured narrower. With repos from more than one owner, or
-   * every followed repo, which may be, the first repo comes under its owner's header (32 px) and keeps its top border.
-   * A longer name, numbers in the thousands on a narrow card or an owner's name too long for its header scroll the rest
-   * of the first repo with the list.
+   * In a sections view the card takes a whole section by default and is never narrower than three quarters of one.
+   * With no rows or height of its own it follows its content, which the layout tab calls automatic.
    */
-  minimumHeight() {
-    const nameLines = this.gridColumns() >= 12 && !this.narrow ? 1 : 2;
-    const listed = this.config?.repos ?? [];
-    const owners = new Set(listed.map((name) => name.split("/")[0].trim().toLowerCase()));
-    const header = !listed.length || owners.size > 1 ? 32 : 0;
-    const border = header ? 1 : 0;
-    const repo = this.config && !shownNumbers(this.config).length ? Math.max(32, 20 * nameLines + border) : 65 + 20 * nameLines + border;
-    return (this.config?.title ? 56 : 24) + header + repo;
-  }
-  /** The columns set in the layout tab, in either form Home Assistant has saved them, or a whole section. */
-  gridColumns() {
-    const config = this.config;
-    const columns = config?.grid_options ? config.grid_options.columns : typeof config?.layout_options?.grid_columns === "number" ? config.layout_options.grid_columns * 3 : void 0;
-    return typeof columns === "number" ? columns : 12;
+  getGridOptions() {
+    const rows = gridRows(this.config ?? {});
+    return { columns: 12, min_columns: MIN_COLUMNS, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
   }
   /** Back on the page, such as from another view, the card is followed and measured again without waiting for its data. */
   connectedCallback() {
@@ -1383,127 +1437,95 @@ var GithubReposCard = class extends i4 {
     if (card) {
       this.resizes?.observe(card);
     }
+    this.style.setProperty("--version-chars", String(this.chars.version));
+    this.style.setProperty("--number-chars", String(this.chars.number));
     this.measureSoon();
   }
   measureSoon() {
     cancelAnimationFrame(this.frame ?? 0);
     this.frame = requestAnimationFrame(() => {
+      markBar(this, this.renderRoot.querySelector(".look-scroll"));
+      const width = this.renderRoot.querySelector("ha-card")?.offsetWidth ?? 0;
+      if (width > 0 && width < NARROW_PX !== this.narrow) {
+        this.narrow = !this.narrow;
+        return;
+      }
       if (this.measure()) {
         this.fillRows();
       }
     });
   }
   /**
-   * In a sections view whose rows are left automatic, the card takes the whole rows its content needs (56 px each and
-   * the 8 px gaps between them), or the half rows with `row_step: half`, so the cards under it stay on the rows, up to
-   * the limit of a card that grows up to one. Each
-   * part is a step of half a row, so this matters only when they add up to a half: a title and an odd number of repos
-   * on one line, no title, or a message. The half row left over goes under the title, not under the repos, or without
-   * a title is split above and below them, and is measured out of the content again each time. A card held to a height
-   * that leaves less than a row over its content spreads that room the same way.
+   * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
+   * that leaves over goes to a list that scrolls, and otherwise is under the list. The height is the one the card comes
+   * to once its fold has slid, so the card slides there with it rather than a row at a time.
    */
   fillRows() {
     const card = this.renderRoot.querySelector("ha-card");
-    const list = this.renderRoot.querySelector(".repos");
-    const limit = fillLimit(this.config ?? {}, this.layout, this.minimumHeight());
-    const held = !limit && Boolean(this.heightStyle());
-    if (!card || !list || !card.clientWidth || !limit && !held) {
-      if (this.filled) this.filled = 0;
-      if (this.spare) this.spare = 0;
+    const list = card?.querySelector(":scope > .list");
+    if (!card) {
       return;
     }
-    const last = list.lastElementChild ?? list;
-    const scale = drawnScale(card);
+    if (this.layout !== "grid" || heightStyle(this.config ?? {}, this.layout) !== "") {
+      card.style.minHeight = "";
+      list?.style.removeProperty("max-height");
+      return;
+    }
+    const box = card.getBoundingClientRect();
     const style = getComputedStyle(card);
-    let content = (last.getBoundingClientRect()[last === list ? "top" : "bottom"] - card.getBoundingClientRect().top) / scale + list.scrollTop + (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0) - this.spareShown(card);
-    const slide = list.querySelector(".slide");
-    if (slide) {
-      content += (this.open ? slide.firstElementChild?.scrollHeight ?? 0 : 0) - slide.getBoundingClientRect().height / scale;
-    }
-    if (held) {
-      const spare2 = heldSpare(card.getBoundingClientRect().height / scale, content);
-      if (this.filled) this.filled = 0;
-      if (spare2 !== this.spare) this.spare = spare2;
+    const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
+    if (!list) {
+      const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
+      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
       return;
     }
-    const filled = filledHeight(content, this.config ?? {}, limit);
-    const spare = spareRoom(filled, content);
-    if (filled !== this.filled) {
-      this.filled = filled;
+    const listBox = list.getBoundingClientRect();
+    const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : listBox.height) + slideLeft(list);
+    const fill = filledHeights(listBox.top - box.top + foot, tall, listHeight(this.config ?? {}));
+    card.style.minHeight = `${fill.card}px`;
+    if (fill.list === void 0) {
+      list.style.removeProperty("max-height");
+    } else {
+      list.style.maxHeight = `${fill.list}px`;
     }
-    if (spare !== this.spare) {
-      this.spare = spare;
-    }
-  }
-  /** The spare room as drawn now, which while the quiet repos slide is somewhere between the old and the new. */
-  spareShown(card) {
-    const title = card.querySelector(":scope > .card-title");
-    const first = card.firstElementChild;
-    const shown = title ? parseFloat(getComputedStyle(title).marginBottom) - TITLE_GAP_PX : first ? parseFloat(getComputedStyle(first).marginTop) : 0;
-    return Math.max(0, shown || 0);
   }
   /**
-   * Every repo on one line when every one of them fits, its full name at its own width, the version and the numbers
-   * beside it, and otherwise every repo on two, so the rows are all of a height. Measured at the widths the parts have on
-   * one line, whichever layout is drawn, so the choice doesn't flip back and forth. A hidden card measures nothing.
-   * Returns false when the layout changed, as the one drawn is then about to be redrawn.
+   * Every repo on one line when every one of them fits, its full name at its own width with the numbers and the version
+   * beside it, and otherwise every repo on two, so the rows are all of a height. Measured with the parts laid out as on
+   * one line, whichever layout is drawn, so the choice doesn't flip back and forth, and with the list's scroll put back,
+   * as a list laid out lower for a moment loses its place. A hidden card measures nothing. Returns false when the
+   * layout changed, as the one drawn is then about to be redrawn.
    */
   measure() {
-    const card = this.renderRoot.querySelector("ha-card");
-    const repos = [...this.renderRoot.querySelectorAll(".repo")];
-    if (!card || !card.clientWidth) {
+    const list = this.renderRoot.querySelector(".list");
+    const repos = [...list?.querySelectorAll(".repo") ?? []];
+    if (!list || !repos.length || !list.clientWidth) {
       return true;
     }
-    const narrow = card.clientWidth < WHOLE_SECTION_PX;
-    const changed = narrow !== this.narrow;
-    if (changed) {
-      this.narrow = narrow;
-    }
-    if (!repos.length) {
-      return !changed;
-    }
-    const style = getComputedStyle(repos[0]);
-    const room = card.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-    const scale = drawnScale(card);
-    const fits = repos.every((repo) => {
-      const [name, version] = [".name", ".version"].map((part) => repo.querySelector(part));
-      const wrap = name?.style.cssText ?? "";
-      if (name) name.style.cssText = "white-space: nowrap; max-width: none";
-      const own = version?.style.cssText ?? "";
-      if (version) version.style.cssText = "display: block; width: var(--one-line-version)";
-      const text = [name, version].reduce((sum, part) => sum + (part ? part.getBoundingClientRect().width / scale : 0), 0);
-      if (name) name.style.cssText = wrap;
-      if (version) version.style.cssText = own;
-      const row = repo.querySelector(".numbers");
-      const width = row?.style.getPropertyValue("--column-width") ?? "";
-      row?.style.setProperty("--column-width", "0px");
-      const numbers = [...repo.querySelectorAll(".number")].reduce(
-        (sum, number, i5) => sum + number.getBoundingClientRect().width / scale + (i5 ? 8 : 0),
-        0
-      );
-      row?.style.setProperty("--column-width", width);
-      return text + numbers + 20 <= room;
+    const scrolled = list.scrollTop;
+    const names = repos.map((repo) => repo.querySelector(".name"));
+    const wraps = names.map((name) => name?.style.cssText ?? "");
+    names.forEach((name) => name && (name.style.cssText = "white-space: nowrap; max-width: none"));
+    list.classList.add("as-one");
+    const fits = repos.every((repo, index) => {
+      const style = getComputedStyle(repo);
+      const room = px(style.width) - px(style.paddingLeft) - px(style.paddingRight);
+      const parts = [names[index], repo.querySelector(".numbers"), repo.querySelector(".version")].filter((part) => part !== null);
+      const need = parts.reduce((sum, part) => sum + layoutWidth(part), 0) + PART_GAP_PX * (parts.length - 1);
+      return need <= room + SLACK_PX;
     });
+    list.classList.remove("as-one");
+    names.forEach((name, index) => name && (name.style.cssText = wraps[index]));
+    list.scrollTop = scrolled;
     if (fits !== this.oneLine) {
       this.oneLine = fits;
       return false;
     }
-    return !changed;
+    return true;
   }
-  /**
-   * The card's inline style: the height it is held to, or the rows it fills up to any limit, with their spare room under
-   * the title, or without one the upper half of it, as the repos are centred.
-   */
+  /** The card's inline style: the height it is held to, or the most its list takes while it follows its content. */
   cardStyle() {
-    const style = filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled);
-    if (!this.spare) {
-      return style;
-    }
-    const top = this.config?.title ? this.spare : Math.floor(this.spare / 2);
-    return [style, `--github-repos-spare: ${top}px`].filter(Boolean).join("; ");
-  }
-  heightStyle() {
-    return heightStyle(this.config ?? {}, this.layout, this.minimumHeight());
+    return heightStyle(this.config ?? {}, this.layout) || `--github-repos-list: ${listHeight(this.config ?? {})}px`;
   }
   shouldUpdate(changed) {
     const previous = changed.get("hass");
@@ -1532,28 +1554,35 @@ var GithubReposCard = class extends i4 {
     const quiet = config.fold_quiet ? shown.filter((repo) => !hasTodo(repo, config)) : [];
     const columns = this.columns(shown);
     this.versions = shown.some((repo) => repo.version);
-    const held = this.heightStyle();
     const classes = [
+      heightStyle(config, this.layout) ? "held" : "follows",
+      `numbers-${config.numbers_look ?? DEFAULT_NUMBERS_LOOK}`,
       this.oneLine && "one-line",
-      !config.title && "untitled",
-      !shownNumbers(config).length && "plain",
-      this.sliding && "sliding",
-      held && "held"
+      !columns.length && "bare",
+      this.narrow && "narrow",
+      this.sliding && "look-sliding"
     ];
+    this.chars = {
+      version: Math.max(0, ...shown.map((repo) => repo.version?.length ?? 0)),
+      number: Math.max(1, ...columns.map((column) => column.chars))
+    };
     return b2`
             <ha-card class="${classes.filter(Boolean).join(" ")}" style=${this.cardStyle()}>
-                ${config.title ? b2`<h1 class="card-title">${config.title}</h1>` : A}
+                ${config.title ? b2`<div class="look-header">
+                              ${config.icon ? b2`<span class="look-disc"><ha-icon icon=${config.icon}></ha-icon></span>` : A}
+                              <div class="look-title" title=${config.title}>${config.title}</div>
+                          </div>` : A}
                 ${missing.map((name) => b2`<div class="message">${this.text("common.not_followed", { repo: name })}</div>`)}
                 ${empty ? b2`<div class="message">${this.text(empty)}</div>` : A}
-                <div class="repos" style="--version-chars: ${Math.max(0, ...shown.map((repo) => repo.version?.length ?? 0))}">
-                    ${this.group(busy, shown, columns)} ${quiet.length ? this.fold(quiet.length) : A}
-                    ${quiet.length ? this.slide(this.group(quiet, shown, columns)) : A}
-                </div>
+                ${shown.length ? b2`<div class="list look-scroll" @transitionend=${this.slid}>
+                              ${this.group(busy, shown, columns)} ${quiet.length ? this.quietLine(quiet.length) : A}
+                              ${quiet.length ? this.fold(this.group(quiet, shown, columns)) : A}
+                          </div>` : A}
             </ha-card>
         `;
   }
   /**
-   * Repos under a header for each owner when the card shows more than one, and otherwise as they are: an owner the same
+   * Repos in a panel for each owner when the card shows more than one, and otherwise as they are: an owner the same
    * on every line tells nothing, so it is left to the tooltip.
    */
   group(repos, shown, columns) {
@@ -1565,63 +1594,68 @@ var GithubReposCard = class extends i4 {
         count: String(own.length)
       });
       return b2`
-                <div class="owner">
-                    <ha-icon icon="mdi:account-outline"></ha-icon><span class="owner-name">${owner}</span
-                    ><span class="count" title=${count} aria-label=${count}>${own.length}</span>
+                <div class="panel">
+                    <div class="owner">
+                        <span class="owner-name">${owner}</span><span class="count" title=${count} aria-label=${count}>${own.length}</span>
+                    </div>
+                    ${own.map((repo) => this.repo(repo, columns))}
                 </div>
-                ${own.map((repo) => this.repo(repo, columns))}
             `;
     });
   }
-  /** One repo: its name with the version on the right, and its numbers under them. */
+  /** One repo: its name with the version on the right, and its numbers under them, or between them on one line. */
   repo(repo, columns) {
     const body = b2`
-            <div class="top">
+            <span class="top">
                 <span class="full-name" title=${repo.fullName}>
                     <span class="name">${repo.name}</span>
                 </span>
-                ${repo.version ? b2`<span
-                              class="version ${repo.unreleased ? "unreleased" : ""}"
-                              title=${this.text(repo.unreleased ? "common.unreleased" : "common.latest_release")}
+                ${repo.version ? b2`<span class="version ${repo.unreleased ? "unreleased" : ""}" title=${this.versionTitle(repo)}
                               >${repo.version}</span
                           >` : this.versions ? b2`<span class="version empty"></span>` : A}
-            </div>
-            ${columns.length ? b2`<div class="numbers">${columns.map((column) => this.number(repo, column))}</div>` : A}
+            </span>
+            ${columns.length ? b2`<span class="numbers">${columns.map((column) => this.number(repo, column))}</span>` : A}
         `;
     if ((this.config?.tap ?? DEFAULT_TAP) === "more_info") {
       return b2`<button class="repo" @click=${() => this.moreInfo(repo.entity)}>${body}</button>`;
     }
     return b2`<a class="repo" href=${repo.url} target="_blank" rel="noopener noreferrer">${body}</a>`;
   }
+  /** What a version's pill says of it: the latest release, or commits after it, with their number where it is known. */
+  versionTitle(repo) {
+    if (!repo.unreleased) {
+      return this.text("common.latest_release");
+    }
+    if (!repo.commits) {
+      return this.text("common.unreleased");
+    }
+    return this.text(repo.commits === 1 ? "common.unreleased_count_one" : "common.unreleased_count_other", {
+      count: String(repo.commits)
+    });
+  }
   /** A number in its column. Stars, issues and pull requests are coloured when there are some; a missing number is a dash. */
   number(repo, column) {
     const value = repo.numbers[column.key];
     const kind = COLOURED[column.key] ?? "";
-    return b2`<span
-            class="number ${value ? kind : "zero"}"
-            style="--chars:${column.chars}"
-            title=${this.text(`numbers.${column.key}`)}
-        >
+    return b2`<span class="number ${value ? kind : "zero"}" title=${this.text(`numbers.${column.key}`)}>
             <ha-icon icon=${column.icon}></ha-icon>${value === void 0 ? "\u2013" : formatNumber(value, this.language())}
         </span>`;
   }
-  fold(count) {
-    return b2`<button class="fold ${this.open ? "open" : ""}" aria-expanded=${this.open} @click=${this.toggle}>
-            <ha-icon icon="mdi:check"></ha-icon>
-            <span>${this.text(count === 1 ? "common.quiet_one" : "common.quiet_other", { count: String(count) })}</span>
-            <ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
+  /** The line that stands for the quiet repos and folds them open and shut. */
+  quietLine(count) {
+    return b2`<button class="quiet" aria-expanded=${this.open} @click=${this.toggle}>
+            <ha-icon class="tick" icon="mdi:check"></ha-icon>
+            <span class="quiet-text">${this.text(count === 1 ? "common.quiet_one" : "common.quiet_other", { count: String(count) })}</span>
+            <span class="chev-end"><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span>
         </button>`;
   }
   /** The quiet repos, which slide open and shut. Shut, they stay in the page, so the change can be animated. */
-  slide(content) {
-    return b2`<div class="slide ${this.open ? "open" : ""}" ?inert=${!this.open} @transitionend=${this.slid}>
-            <div class="slide-in">${content}</div>
+  fold(content) {
+    return b2`<div class="fold ${this.open ? "open" : ""}" ?inert=${!this.open}>
+            <div class="fold-in">${content}</div>
         </div>`;
   }
-  /**
-   * The shown numbers' columns. Each is as wide as its widest number needs, so the numbers line up down the list,
-   * and never narrower than the card's own minimum for a column.
-   */
+  /** The shown numbers' columns, each with the length of its widest number. The columns are as wide as the widest of all. */
   columns(repos) {
     const language = this.language();
     return shownNumbers(this.config ?? { type: "" }).map(({ key: key2, icon }) => {
@@ -1631,107 +1665,129 @@ var GithubReposCard = class extends i4 {
   moreInfo(entityId) {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
-  /** A text in the card's language, with `{name}` in it replaced, so a translation can put the value where it reads right. */
+  /** A text in the viewer's language, with `{name}` in it replaced, so a translation can put the value where it reads right. */
   text(key2, values = {}) {
     return translate(this.language(), key2).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
   }
   language() {
-    return this.config?.language || this.hass?.locale?.language || this.hass?.language || browserLanguage();
+    return this.hass?.locale?.language || this.hass?.language || browserLanguage();
   }
   static get styles() {
     return [
+      lookHeader,
+      lookScroll,
       i`
-                /* A column, so that with a height of its own the title and the messages stay put and the list scrolls. */
+                /* A column, so that held to a height the title and the messages stay put and the list scrolls. */
                 ha-card {
                     box-sizing: border-box;
-                    /* ha-card's own transition covers every property, so each change in the rows the card fills would animate. Only the slide does. */
+                    /* ha-card's own transition covers every property, so a change of its height would animate. */
                     transition: none;
                     display: flex;
                     flex-direction: column;
                     overflow: hidden;
-                    container-type: inline-size;
-                    padding: 12px 0 6px;
+                    padding: 16px;
                     font-variant-numeric: tabular-nums;
-                    --column-width: 52px;
+                    /* How far a row reaches past its text. Its hover stops 2 px short of that. */
+                    --github-repos-tint: 6px;
                     --github-repos-stars: var(--github-repos-stars-color, #bf8700);
                     --github-repos-issues: var(--github-repos-issues-color, #2da44e);
                     --github-repos-pulls: var(--github-repos-pulls-color, #8957e5);
-                    --github-repos-unreleased: var(--github-repos-unreleased-color, var(--warning-color, #ff9800));
+                    --github-repos-unreleased: var(--github-repos-unreleased-color, var(--warning-color, #ffa600));
                 }
 
-                .card-title,
+                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a hover 4 px. */
+                ha-card.narrow {
+                    padding: 12px;
+                    --look-pad: 12px;
+                    --github-repos-tint: 4px;
+                }
+
+                ha-card > * + * {
+                    margin-top: 8px;
+                }
+
                 .message {
                     flex: none;
-                }
-
-                .repos {
-                    flex: 1 1 auto;
-                    min-height: 0;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
-                }
-
-                /*
-                 * Every part is a step of 32 px, half a row of a sections view (56 px and an 8 px gap), so the card fills
-                 * whole rows: the padding and the title take 56 px (24 without a title), a repo on two lines and the fold
-                 * 64, and on one line 32.
-                 */
-                /* The room left over goes under the title, or without one its upper half goes above the repos. */
-                .card-title {
-                    margin: 0 16px calc(8px + var(--github-repos-spare, 0px));
-                    font-size: var(--ha-card-header-font-size, 24px);
-                    font-weight: var(--ha-font-weight-normal, 400);
-                    line-height: 28px;
-                }
-
-                /* Held, the title keeps to one line, cut short when longer, so the card's minimum holds at any width. */
-                .held .card-title {
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-
-                ha-card.untitled {
-                    padding-top: 16px;
-                }
-
-                .message {
-                    padding: 6px 16px;
+                    font-size: 13px;
                     line-height: 20px;
                     color: var(--secondary-text-color);
                 }
 
+                /* A row reaches past its text at both ends, for its hover and its focus ring: the list makes room for it at its start, and at its end it is the room the scrollbar leaves. */
+                .list {
+                    flex: 1 1 auto;
+                    min-height: 0;
+                    margin-inline-start: calc(-1 * var(--github-repos-tint));
+                    padding-inline-start: var(--github-repos-tint);
+                }
+
+                /* Following its content, the list is as tall as its repos, up to the height the config gives it. */
+                .follows > .list {
+                    flex: 0 1 auto;
+                    max-height: var(--github-repos-list);
+                }
+
+                /* The card slides to its new height with the fold that changes it. */
+                ha-card.look-sliding {
+                    transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
+                }
+
+                /* A repo on two lines: its name and version, and its numbers under them. */
                 .repo,
-                .fold {
+                .quiet {
+                    position: relative;
                     display: block;
                     box-sizing: border-box;
-                    width: 100%;
+                    width: calc(100% + 2 * var(--github-repos-tint));
                     min-height: 64px;
-                    padding: 10px 16px;
+                    margin: 0 calc(-1 * var(--github-repos-tint));
+                    padding: 10px var(--github-repos-tint);
                     border: none;
-                    border-top: 1px solid var(--divider-color);
+                    border-radius: 8px;
                     background: none;
                     color: inherit;
                     font: inherit;
                     text-align: left;
                     text-decoration: none;
                     cursor: pointer;
+                    /* Keeps the lit area behind the row's own content and in front of what is behind the row. */
+                    isolation: isolate;
+                }
+
+                /*
+                 * What lights on hover is drawn inside the row: 2 px short of each end, so it stays off the scrollbar,
+                 * and 2 px off the rule above the row and the one under it.
+                 */
+                .repo::after {
+                    content: "";
+                    position: absolute;
+                    inset: 3px 2px 2px;
+                    z-index: -1;
+                    border-radius: 8px;
+                }
+
+                /* A rule above each row but the first. It is a line of its own, as wide as the row's text, as one drawn by the row would bend with its corners. */
+                .repo::before,
+                .quiet::before {
+                    content: "";
+                    position: absolute;
+                    top: 0;
+                    left: var(--github-repos-tint);
+                    right: var(--github-repos-tint);
+                    border-top: 1px solid var(--divider-color);
+                }
+
+                .list > :first-child::before,
+                .owner + .repo::before,
+                .panel + .quiet::before {
+                    content: none;
                 }
 
                 /* Inside the row, as the list scrolls and so clips whatever is drawn outside it. */
                 .repo:focus-visible,
-                .fold:focus-visible {
+                .quiet:focus-visible {
                     outline: 2px solid var(--primary-color);
                     outline-offset: -2px;
-                }
-
-                .repos > :first-child {
-                    border-top: none;
-                }
-
-                .repo:hover,
-                .fold:hover {
-                    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
                 }
 
                 .top {
@@ -1760,44 +1816,52 @@ var GithubReposCard = class extends i4 {
                     flex: none;
                     min-width: 44px;
                     box-sizing: border-box;
-                    padding: 1px 7px;
-                    border-radius: 10px;
-                    background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
+                    padding: 0 8px;
+                    border-radius: 999px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    color: var(--secondary-text-color);
                     font-size: 12px;
                     line-height: 18px;
                     text-align: center;
                     white-space: nowrap;
-                    /* Its width on one line, which measure() holds it to in either layout */
+                    /* Its width on one line, where every version is as wide as the widest. */
                     --one-line-version: max(44px, calc(var(--version-chars) * 1ch + 16px));
                 }
 
                 .version.unreleased {
-                    background: color-mix(in srgb, var(--github-repos-unreleased) 22%, transparent);
-                    color: color-mix(in srgb, var(--github-repos-unreleased) 75%, var(--primary-text-color));
+                    background: color-mix(in srgb, var(--github-repos-unreleased) 15%, transparent);
+                    color: var(--github-repos-unreleased);
                 }
 
-                /* Fixed widths, the same in every entry, so the numbers line up down the list and wrap alike on a narrow card. */
+                .version.empty {
+                    display: none;
+                }
+
+                /*
+                 * The numbers in columns of one width, each number centred in its own. On two lines the columns share the
+                 * row, and go to a line more only when a column would be narrower than its widest number.
+                 */
                 .numbers {
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 2px 4px;
+                    display: grid;
+                    grid-template-columns: repeat(auto-fit, minmax(calc(var(--number-chars) * 1ch + 20px), 1fr));
                     margin-top: 3px;
                     line-height: 20px;
                 }
 
-                /* As wide as the column's widest number and its icon need, never narrower than a column's minimum. */
                 .number {
-                    box-sizing: border-box;
-                    width: max(var(--column-width), calc(var(--chars) * 1ch + 20px));
-                    display: inline-flex;
+                    display: flex;
                     align-items: center;
+                    justify-content: center;
                     gap: 3px;
+                    box-sizing: border-box;
+                    min-width: 0;
                     font-size: 13px;
                     white-space: nowrap;
                     color: var(--secondary-text-color);
                 }
 
-                .number ha-icon {
+                .number ha-icon,
+                .quiet .tick {
                     --mdc-icon-size: 16px;
                     width: 16px;
                     height: 16px;
@@ -1821,19 +1885,31 @@ var GithubReposCard = class extends i4 {
                     color: var(--github-repos-pulls);
                 }
 
-                .fold {
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
-                    padding: 0 16px;
-                    font-size: 13px;
-                    color: var(--secondary-text-color);
+                .numbers-rules .number + .number {
+                    border-left: 1px solid color-mix(in srgb, var(--secondary-text-color) 22%, transparent);
                 }
 
-                /* Every repo on one line, the name, the version beside it and the numbers at the end, when all of them fit.
-                   With no numbers shown a repo is one line anyway, and so is the fold beside it. */
+                .numbers-tiles .repo {
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                }
+
+                .numbers-tiles .numbers {
+                    gap: 4px;
+                    margin-top: 4px;
+                }
+
+                .numbers-tiles .number {
+                    padding: 2px 0;
+                    border-radius: 6px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
+                }
+
+                /* Every repo on one line, the name, the numbers and the version at the end, when all of them fit.
+                   With no numbers shown a repo is one line anyway. */
                 .one-line .repo,
-                .plain .repo {
+                .bare .repo,
+                .quiet {
                     display: flex;
                     align-items: center;
                     gap: 10px;
@@ -1842,7 +1918,6 @@ var GithubReposCard = class extends i4 {
                     padding-bottom: 0;
                 }
 
-                /* On one line the version goes to the card's right edge, after the numbers. */
                 .one-line .top {
                     display: contents;
                 }
@@ -1851,74 +1926,103 @@ var GithubReposCard = class extends i4 {
                     flex: 1 1 auto;
                 }
 
-                /* Every version as wide as the widest, so the numbers before them line up down the list. */
-                .one-line .version {
+                /*
+                 * As on one line, which measure() lays the parts out as in either layout: every version as wide as the
+                 * widest, an empty one keeping its room, and the numbers' columns as wide as the widest number of all.
+                 */
+                .one-line .version,
+                .as-one .version {
                     order: 1;
+                    display: block;
                     width: var(--one-line-version);
                 }
 
-                .version.empty {
-                    display: none;
-                }
-
-                .one-line .version.empty {
-                    display: block;
+                .one-line .version.empty,
+                .as-one .version.empty {
                     visibility: hidden;
                 }
 
-                .one-line .numbers {
-                    --column-width: 0px;
+                .one-line .numbers,
+                .as-one .numbers {
+                    display: flex;
                     flex: none;
-                    flex-wrap: nowrap;
-                    gap: 8px;
+                    width: max-content;
                     margin-top: 0;
                 }
 
-                .one-line .fold,
-                .plain .fold {
-                    min-height: 32px;
+                /* The icon, its gap and 5 px of air. */
+                .one-line .number,
+                .as-one .number {
+                    width: calc(var(--number-chars) * 1ch + 24px);
                 }
 
-                .fold ha-icon {
-                    --mdc-icon-size: 16px;
-                    width: 16px;
-                    height: 16px;
-                    display: inline-flex;
+                /* Between rules a number keeps 3 px at each end, beside the rule's own pixel. */
+                .numbers-rules.one-line .number,
+                .numbers-rules .as-one .number {
+                    width: calc(var(--number-chars) * 1ch + 26px);
+                }
+
+                /* A tile keeps 3 px inside each end, on one line and as the least its column gets on two. */
+                .numbers-tiles.one-line .number,
+                .numbers-tiles .as-one .number {
+                    width: calc(var(--number-chars) * 1ch + 25px);
+                }
+
+                .numbers-tiles .numbers {
+                    grid-template-columns: repeat(auto-fit, minmax(calc(var(--number-chars) * 1ch + 25px), 1fr));
+                }
+
+                .quiet {
+                    gap: 8px;
+                    font-size: 13px;
+                    color: var(--secondary-text-color);
+                }
+
+                /*
+                 * The chevron stands where the line's content ends. The arrow is narrower than its 20 px icon, so the icon
+                 * is in a box that shows 15 px of it and clips, and the icon's corners reach nowhere as it turns.
+                 */
+                .chev-end {
                     flex: none;
+                    width: 15px;
+                    height: 20px;
+                    margin-left: auto;
+                    overflow: hidden;
                 }
 
-                .fold .chevron {
-                    margin-left: auto;
+                /* Points right while the fold is shut and turns down as it opens. */
+                .chev {
+                    display: flex;
+                    width: 20px;
+                    --mdc-icon-size: 20px;
                     transition: transform var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
-                .fold.open .chevron {
-                    transform: rotate(180deg);
+                .quiet[aria-expanded="true"] .chev {
+                    transform: rotate(90deg);
                 }
 
-                /* An owner's header, half a row in either layout, when the card shows more than one owner. */
+                /* An owner's repos are a panel, the owner its first line, when the card shows more than one owner. A lit row keeps 4 px off its every side. */
+                .panel {
+                    padding: 4px calc(var(--github-repos-tint) + 4px);
+                    border-radius: 10px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
+                }
+
+                .panel + .panel,
+                .panel + .quiet,
+                .fold-in > .panel:first-child {
+                    margin-top: 10px;
+                }
+
                 .owner {
                     display: flex;
                     align-items: center;
-                    gap: 6px;
-                    min-height: 32px;
-                    padding: 0 16px;
-                    box-sizing: border-box;
-                    border-top: 1px solid var(--divider-color);
-                    background: color-mix(in srgb, var(--primary-text-color) 4%, transparent);
-                    color: var(--secondary-text-color);
-                    font-size: 13px;
-                    font-weight: var(--ha-font-weight-medium, 500);
-                    line-height: 20px;
-                }
-
-                .owner ha-icon {
-                    --mdc-icon-size: 16px;
-                    width: 16px;
-                    height: 16px;
-                    display: inline-flex;
-                    flex: none;
-                    opacity: 0.8;
+                    gap: 8px;
+                    padding: 6px 0;
+                    font-size: 14px;
+                    font-weight: 600;
+                    line-height: 18px;
                 }
 
                 .owner-name {
@@ -1927,75 +2031,50 @@ var GithubReposCard = class extends i4 {
                 }
 
                 .owner .count {
+                    flex: none;
                     margin-left: auto;
-                    font-weight: var(--ha-font-weight-normal, 400);
-                    opacity: 0.75;
+                    padding: 0 8px;
+                    border-radius: 999px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    color: var(--secondary-text-color);
+                    font-size: 12px;
+                    font-weight: 400;
                 }
 
-                .owner + .repo {
-                    border-top-color: transparent;
-                }
-
-                .slide {
+                .fold {
                     display: grid;
                     grid-template-rows: 0fr;
                     transition: grid-template-rows var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
-                .slide.open {
+                .fold.open {
                     grid-template-rows: 1fr;
                 }
 
-                .slide-in {
+                /* It clips while it slides, so it reaches as far as a row's hover does. */
+                .fold-in {
                     min-height: 0;
                     overflow: hidden;
+                    margin: 0 calc(-1 * var(--github-repos-tint));
+                    padding: 0 var(--github-repos-tint);
                 }
 
-                .sliding .repos {
-                    overflow-y: hidden;
-                }
+                /* A touch leaves nothing lit, and nothing lights in the primary colour, which is for what is chosen. */
+                @media (hover: hover) {
+                    .repo:hover::after {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
 
-                .untitled > :first-child {
-                    margin-top: var(--github-repos-spare, 0px);
-                }
-
-                /* The rows the card fills, and the room under the title, change along with the slide, not on ha-card's own timing. */
-                ha-card.sliding {
-                    transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
-                }
-
-                ha-card.sliding > .card-title,
-                ha-card.sliding.untitled > :first-child {
-                    transition: margin var(--ha-animation-duration-normal, 250ms) ease;
+                    .quiet:hover .chev {
+                        color: var(--primary-text-color);
+                    }
                 }
 
                 @media (prefers-reduced-motion: reduce) {
-                    .slide,
-                    ha-card.sliding,
-                    ha-card.sliding > .card-title,
-                    ha-card.sliding.untitled > :first-child,
-                    .fold .chevron {
-                        transition: none;
-                    }
-                }
-
-                /* The card is the container, so the narrow layout styles what is inside it, never ha-card itself. */
-                @container (max-width: 299px) {
-                    .numbers {
-                        --column-width: 34px;
-                    }
-
-                    .repo,
                     .fold,
-                    .owner,
-                    .message {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                    }
-
-                    .card-title {
-                        margin-left: 12px;
-                        margin-right: 12px;
+                    .chev,
+                    ha-card.look-sliding {
+                        transition: none;
                     }
                 }
             `,
@@ -2018,12 +2097,6 @@ __decorateClass([
 __decorateClass([
   r5()
 ], GithubReposCard.prototype, "sliding", 2);
-__decorateClass([
-  r5()
-], GithubReposCard.prototype, "filled", 2);
-__decorateClass([
-  r5()
-], GithubReposCard.prototype, "spare", 2);
 __decorateClass([
   r5()
 ], GithubReposCard.prototype, "oneLine", 2);
