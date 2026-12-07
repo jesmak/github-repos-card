@@ -171,6 +171,8 @@ describe("github-repos-card", () => {
             (await card(config)).shadowRoot?.querySelector(".look-header .look-disc ha-icon");
         expect((await disc({ title: "Repos", icon: "mdi:github" }))?.getAttribute("icon")).toBe("mdi:github");
         expect(await disc({ title: "Repos" })).toBeNull();
+        // A title of only spaces is no title, so the card has no header.
+        expect((await card({ title: " ", icon: "mdi:github" })).shadowRoot?.querySelector(".look-header")).toBeNull();
         expect(await disc({ icon: "mdi:github" })).toBeNull();
     });
 
@@ -379,6 +381,18 @@ describe("github-repos-card", () => {
         const element = document.createElement("github-repos-card");
         expect(() => element.setConfig(config({ repos: "matti/heating" }))).toThrow();
         expect(() => element.setConfig(config({ exclude: [1] }))).toThrow();
+        expect(() => element.setConfig(config({ unreleased_entity: 5 }))).toThrow();
+    });
+
+    it("refuses a value of the wrong kind, and names the option", () => {
+        const element = document.createElement("github-repos-card");
+        // A quoted "false" would hide the scrollbar, fold the repos and keep a column that was switched off.
+        for (const option of ["hide_scrollbar", "fold_quiet", "show_stars", "todo_issues"]) {
+            expect(() => element.setConfig(config({ [option]: "false" }))).toThrow(`${option} has a value of the wrong kind`);
+        }
+        expect(() => element.setConfig(config({ title: 5 }))).toThrow("title has");
+        expect(() => element.setConfig(config({ icon: {} }))).toThrow("icon has");
+        expect(() => element.setConfig(config({ title: " ", fold_quiet: false, show_stars: null }))).not.toThrow();
     });
 
     it("names the options of 1.x a configuration still has", () => {
