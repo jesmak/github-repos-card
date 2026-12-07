@@ -7,7 +7,7 @@ import { LitElement, css, html, nothing } from "lit";
 import type { CSSResultGroup, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { CARD_VERSION, DEFAULT_NUMBERS_LOOK, DEFAULT_TAP, NUMBERS_LOOKS, TAPS } from "./const";
+import { CARD_VERSION, DEFAULT_NUMBERS_LOOK, DEFAULT_TAP, NUMBERS, NUMBERS_LOOKS, TAPS, TODOS } from "./const";
 import type { NumberKey } from "./const";
 import "./editor";
 import { ScrollFade, fadeStyles } from "./fade";
@@ -146,6 +146,14 @@ export class GithubReposCard extends LitElement {
             lists.some((list) => list !== undefined && (!Array.isArray(list) || list.some((name) => typeof name !== "string")))
         ) {
             throw error("common.invalid_configuration");
+        }
+        // A quoted "false" would otherwise count as set, and a number as a text would be drawn as it is.
+        const typed = (key: string, type: string) => config[key] == null || typeof config[key] === type;
+        const wrong =
+            ["title", "icon"].find((key) => !typed(key, "string")) ??
+            [...NUMBERS.map(({ option }) => option), ...TODOS, "fold_quiet", "hide_scrollbar"].find((key) => !typed(key, "boolean"));
+        if (wrong) {
+            throw error("common.invalid_type", { option: wrong });
         }
         const removed = removedOptions(config);
         if (removed.length > 0) {
@@ -352,7 +360,7 @@ export class GithubReposCard extends LitElement {
         return html`
             <ha-card class="${classes.filter(Boolean).join(" ")}" style=${this.cardStyle()}>
                 ${
-                    config.title
+                    config.title?.trim()
                         ? html`<div class="look-header">
                               ${config.icon ? html`<span class="look-disc"><ha-icon icon=${config.icon}></ha-icon></span>` : nothing}
                               <div class="look-title" title=${config.title}>${config.title}</div>
@@ -525,7 +533,7 @@ export class GithubReposCard extends LitElement {
                     --github-repos-unreleased: var(--github-repos-unreleased-color, var(--warning-color, #ffa600));
                 }
 
-                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a hover 4 px. */
+                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a row 4 px past its text. */
                 ha-card.narrow {
                     padding: 12px;
                     --look-pad: 12px;
@@ -585,15 +593,20 @@ export class GithubReposCard extends LitElement {
                 }
 
                 /*
-                 * What lights on hover is drawn inside the row: 2 px short of each end, so it stays off the scrollbar,
-                 * and 2 px off the rule above the row and the one under it.
+                 * What lights on hover is drawn inside the row: 4 px past the row's text at its start, 2 px short of the
+                 * row's end, so it stays off the scrollbar, and 2 px off the rule above the row and the one under it.
                  */
                 .repo::after {
                     content: "";
                     position: absolute;
-                    inset: 3px 2px 2px;
+                    inset: 3px 2px 2px calc(var(--github-repos-tint) - 4px);
                     z-index: -1;
                     border-radius: 8px;
+                }
+
+                /* A panel has no scrollbar beside the row, so there the lit area reaches as far past the text at its end. */
+                .panel .repo::after {
+                    right: calc(var(--github-repos-tint) - 4px);
                 }
 
                 /* A rule above each row but the first. It is a line of its own, as wide as the row's text, as one drawn by the row would bend with its corners. */

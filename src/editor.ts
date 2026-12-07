@@ -42,7 +42,7 @@ function schema(hass: HomeAssistant, config: GithubReposCardConfig, text: (key: 
     return [
         { name: "title", selector: { text: {} } },
         // The icon is in the title's row, so it has a field only while there is a title.
-        ...(config.title ? [{ name: "icon", selector: { icon: {} } }] : []),
+        ...(config.title?.trim() ? [{ name: "icon", selector: { icon: {} } }] : []),
         { name: "repos", selector: repos },
         { name: "exclude", selector: repos },
         {

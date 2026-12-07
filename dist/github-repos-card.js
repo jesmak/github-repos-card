@@ -690,6 +690,7 @@ var en_default = {
     name: "GitHub repos card",
     description: "The repositories the GitHub integration follows, with their versions, issues, pull requests and unreleased commits.",
     invalid_configuration: "Invalid configuration. repos and exclude are lists of owner/repo names.",
+    invalid_type: "Invalid configuration. {option} has a value of the wrong kind.",
     removed_options: "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
     invalid_rows: "Invalid rows. It must be a whole number of at least {min}.",
     invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
@@ -760,6 +761,7 @@ var fi_default = {
     name: "GitHub-repokortti",
     description: "GitHub-integraation seuraamat repot, niiden versiot, seikat, vetopyynn\xF6t ja julkaisemattomat muutokset.",
     invalid_configuration: "Virheelliset asetukset. repos ja exclude ovat listoja muodossa omistaja/repo.",
+    invalid_type: "Virheelliset asetukset. Asetuksen {option} arvo on v\xE4\xE4r\xE4\xE4 tyyppi\xE4.",
     removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne. Lis\xE4tietoja README:n p\xE4ivitysosiosta.",
     invalid_rows: "Virheellinen rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n {min}.",
     invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
@@ -990,7 +992,7 @@ function schema(hass, config, text) {
   return [
     { name: "title", selector: { text: {} } },
     // The icon is in the title's row, so it has a field only while there is a title.
-    ...config.title ? [{ name: "icon", selector: { icon: {} } }] : [],
+    ...config.title?.trim() ? [{ name: "icon", selector: { icon: {} } }] : [],
     { name: "repos", selector: repos },
     { name: "exclude", selector: repos },
     {
@@ -1383,6 +1385,11 @@ var GithubReposCard = class extends i4 {
     if (!config || config.unreleased_entity !== void 0 && typeof config.unreleased_entity !== "string" || lists.some((list) => list !== void 0 && (!Array.isArray(list) || list.some((name) => typeof name !== "string")))) {
       throw error("common.invalid_configuration");
     }
+    const typed = (key2, type) => config[key2] == null || typeof config[key2] === type;
+    const wrong = ["title", "icon"].find((key2) => !typed(key2, "string")) ?? [...NUMBERS.map(({ option }) => option), ...TODOS, "fold_quiet", "hide_scrollbar"].find((key2) => !typed(key2, "boolean"));
+    if (wrong) {
+      throw error("common.invalid_type", { option: wrong });
+    }
     const removed = removedOptions(config);
     if (removed.length > 0) {
       throw error("common.removed_options", { options: removed.join(", ") });
@@ -1568,7 +1575,7 @@ var GithubReposCard = class extends i4 {
     };
     return b2`
             <ha-card class="${classes.filter(Boolean).join(" ")}" style=${this.cardStyle()}>
-                ${config.title ? b2`<div class="look-header">
+                ${config.title?.trim() ? b2`<div class="look-header">
                               ${config.icon ? b2`<span class="look-disc"><ha-icon icon=${config.icon}></ha-icon></span>` : A}
                               <div class="look-title" title=${config.title}>${config.title}</div>
                           </div>` : A}
@@ -1695,7 +1702,7 @@ var GithubReposCard = class extends i4 {
                     --github-repos-unreleased: var(--github-repos-unreleased-color, var(--warning-color, #ffa600));
                 }
 
-                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a hover 4 px. */
+                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a row 4 px past its text. */
                 ha-card.narrow {
                     padding: 12px;
                     --look-pad: 12px;
@@ -1755,15 +1762,20 @@ var GithubReposCard = class extends i4 {
                 }
 
                 /*
-                 * What lights on hover is drawn inside the row: 2 px short of each end, so it stays off the scrollbar,
-                 * and 2 px off the rule above the row and the one under it.
+                 * What lights on hover is drawn inside the row: 4 px past the row's text at its start, 2 px short of the
+                 * row's end, so it stays off the scrollbar, and 2 px off the rule above the row and the one under it.
                  */
                 .repo::after {
                     content: "";
                     position: absolute;
-                    inset: 3px 2px 2px;
+                    inset: 3px 2px 2px calc(var(--github-repos-tint) - 4px);
                     z-index: -1;
                     border-radius: 8px;
+                }
+
+                /* A panel has no scrollbar beside the row, so there the lit area reaches as far past the text at its end. */
+                .panel .repo::after {
+                    right: calc(var(--github-repos-tint) - 4px);
                 }
 
                 /* A rule above each row but the first. It is a line of its own, as wide as the row's text, as one drawn by the row would bend with its corners. */
