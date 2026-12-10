@@ -565,6 +565,40 @@ export class GithubReposCard extends LitElement {
                     max-height: var(--github-repos-list);
                 }
 
+                /*
+                 * The bar starts and ends where the rows' text does: inside a repo's padding, or the quiet line's while
+                 * the fold is shut, and level with the edge of an owner's panel where one starts or ends the list.
+                 */
+                .list {
+                    --github-repos-track: 10px;
+                }
+
+                .numbers-tiles .list {
+                    --github-repos-track: 8px;
+                }
+
+                .one-line .list,
+                .bare .list {
+                    --github-repos-track: 6px;
+                }
+
+                .list::-webkit-scrollbar-track {
+                    margin-block: var(--github-repos-track);
+                }
+
+                .list:has(> .quiet):not(:has(> .fold.open))::-webkit-scrollbar-track {
+                    margin-bottom: 6px;
+                }
+
+                .list:has(> .panel:first-child)::-webkit-scrollbar-track {
+                    margin-top: 0;
+                }
+
+                .list:has(> .panel:last-child)::-webkit-scrollbar-track,
+                .list:has(> .fold.open > .fold-in > .panel:last-child)::-webkit-scrollbar-track {
+                    margin-bottom: 0;
+                }
+
                 /* The card slides to its new height with the fold that changes it. */
                 ha-card.look-sliding {
                     transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
