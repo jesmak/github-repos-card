@@ -360,10 +360,11 @@ export class GithubReposCard extends LitElement {
         return html`
             <ha-card class="${classes.filter(Boolean).join(" ")}" style=${this.cardStyle()}>
                 ${
-                    config.title?.trim()
+                    // An icon alone is a header too, as on the other cards.
+                    config.title?.trim() || config.icon
                         ? html`<div class="look-header">
                               ${config.icon ? html`<span class="look-disc"><ha-icon icon=${config.icon}></ha-icon></span>` : nothing}
-                              <div class="look-title" title=${config.title}>${config.title}</div>
+                              ${config.title?.trim() ? html`<div class="look-title" title=${config.title}>${config.title}</div>` : nothing}
                           </div>`
                         : nothing
                 }

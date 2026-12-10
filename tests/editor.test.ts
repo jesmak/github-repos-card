@@ -60,7 +60,6 @@ describe("the card's editor", () => {
         expect(shown).toContain("list_rows");
         expect(await names({ grid_options: { rows: 4 } })).not.toContain("list_rows");
         expect(await names({ rows: 4 })).not.toContain("list_rows");
-        expect(shown).not.toContain("icon");
-        expect(await names({ title: "Repos" })).toContain("icon");
+        expect(shown).toContain("icon");
     });
 });

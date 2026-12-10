@@ -166,14 +166,18 @@ describe("github-repos-card", () => {
         expect(text(element.shadowRoot?.querySelector(".look-title"))).toBe("Uusi");
     });
 
-    it("draws an icon before the title only when it has both", async () => {
-        const disc = async (config: Record<string, unknown>) =>
-            (await card(config)).shadowRoot?.querySelector(".look-header .look-disc ha-icon");
-        expect((await disc({ title: "Repos", icon: "mdi:github" }))?.getAttribute("icon")).toBe("mdi:github");
-        expect(await disc({ title: "Repos" })).toBeNull();
-        // A title of only spaces is no title, so the card has no header.
-        expect((await card({ title: " ", icon: "mdi:github" })).shadowRoot?.querySelector(".look-header")).toBeNull();
-        expect(await disc({ icon: "mdi:github" })).toBeNull();
+    it("draws a header for a title, an icon or both", async () => {
+        const header = async (config: Record<string, unknown>) => (await card(config)).shadowRoot?.querySelector(".look-header");
+        expect((await header({ title: "Repos", icon: "mdi:github" }))?.querySelector(".look-disc ha-icon")?.getAttribute("icon")).toBe(
+            "mdi:github",
+        );
+        expect((await header({ title: "Repos" }))?.querySelector(".look-disc")).toBeNull();
+        // A title of only spaces is no title, so an icon alone is the header.
+        const alone = await header({ title: " ", icon: "mdi:github" });
+        expect(alone?.querySelector(".look-disc ha-icon")?.getAttribute("icon")).toBe("mdi:github");
+        expect(alone?.querySelector(".look-title")).toBeNull();
+        expect(await header({ title: " " })).toBeNull();
+        expect(await header({})).toBeNull();
     });
 
     it("opens more-info on a tap when asked to", async () => {

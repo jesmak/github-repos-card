@@ -621,6 +621,23 @@ var DEFAULT_TAP = "github";
 var NUMBERS_LOOKS = ["plain", "rules", "tiles"];
 var DEFAULT_NUMBERS_LOOK = "plain";
 
+// src/editor-parts.ts
+function helperOf(text, name) {
+  const key2 = `editor.${name}_helper`;
+  const helper = text(key2);
+  return helper === key2 ? void 0 : helper;
+}
+function dropdown(name, values, text) {
+  return {
+    name,
+    required: true,
+    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } }
+  };
+}
+function listRowsField(held) {
+  return held ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, step: 1, mode: "box" } } }];
+}
+
 // src/list-size.ts
 var ROW_PX = 56;
 var ROW_GAP_PX = 8;
@@ -751,7 +768,7 @@ var en_default = {
     tap_github: "Open the repository on GitHub",
     tap_more_info: "Show more info",
     list_rows: "Greatest height of the list, in rows",
-    list_rows_helper: "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets."
+    list_rows_helper: "Rows mean the rows of a sections view. A list longer than this scrolls."
   }
 };
 
@@ -822,7 +839,7 @@ var fi_default = {
     tap_github: "Avaa repo GitHubissa",
     tap_more_info: "N\xE4yt\xE4 lis\xE4tiedot",
     list_rows: "Listan suurin korkeus rivein\xE4",
-    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivik\xE4sitett\xE4. Tarkoitettu k\xE4ytett\xE4v\xE4ksi, kun kortin korkeus s\xE4\xE4tyy automaattisesti. T\xE4ll\xE4 asetuksella voit rajoittaa kortin enimm\xE4iskorkeutta."
+    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivej\xE4. T\xE4t\xE4 pidempi lista vierii."
   }
 };
 
@@ -984,15 +1001,9 @@ var DEFAULTS = {
 function schema(hass, config, text) {
   const repos = { select: { multiple: true, custom_value: true, options: reposOf(hass).map((repo) => repo.fullName) } };
   const booleans = (names) => names.map((name) => ({ name, selector: { boolean: {} } }));
-  const dropdown = (name, values) => ({
-    name,
-    required: true,
-    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } }
-  });
   return [
     { name: "title", selector: { text: {} } },
-    // The icon is in the title's row, so it has a field only while there is a title.
-    ...config.title?.trim() ? [{ name: "icon", selector: { icon: {} } }] : [],
+    { name: "icon", selector: { icon: {} } },
     { name: "repos", selector: repos },
     { name: "exclude", selector: repos },
     {
@@ -1001,14 +1012,13 @@ function schema(hass, config, text) {
       flatten: true,
       schema: [
         ...booleans(NUMBERS.map(({ option }) => option)),
-        ...shownNumbers(config).length ? [dropdown("numbers_look", NUMBERS_LOOKS)] : []
+        ...shownNumbers(config).length ? [dropdown("numbers_look", NUMBERS_LOOKS, text)] : []
       ]
     },
     { type: "expandable", name: "folding", flatten: true, schema: booleans(["fold_quiet", ...config.fold_quiet ? TODOS : []]) },
     { name: "unreleased_entity", selector: { entity: { domain: "sensor" } } },
-    dropdown("tap", TAPS),
-    // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-    ...heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]
+    ...listRowsField(heightStyle(config, "grid") !== ""),
+    dropdown("tap", TAPS, text)
   ];
 }
 var GithubReposCardEditor = class extends i4 {
@@ -1048,9 +1058,7 @@ var GithubReposCardEditor = class extends i4 {
     return translate(this.language(), key2);
   }
   helper(name) {
-    const key2 = `editor.${name}_helper`;
-    const helper = translate(this.language(), key2);
-    return helper === key2 ? void 0 : helper;
+    return helperOf((key2) => this.text(key2), name);
   }
   language() {
     return this.hass?.locale?.language || this.hass?.language || browserLanguage();
@@ -1575,9 +1583,10 @@ var GithubReposCard = class extends i4 {
     };
     return b2`
             <ha-card class="${classes.filter(Boolean).join(" ")}" style=${this.cardStyle()}>
-                ${config.title?.trim() ? b2`<div class="look-header">
+                ${// An icon alone is a header too, as on the other cards.
+    config.title?.trim() || config.icon ? b2`<div class="look-header">
                               ${config.icon ? b2`<span class="look-disc"><ha-icon icon=${config.icon}></ha-icon></span>` : A}
-                              <div class="look-title" title=${config.title}>${config.title}</div>
+                              ${config.title?.trim() ? b2`<div class="look-title" title=${config.title}>${config.title}</div>` : A}
                           </div>` : A}
                 ${missing.map((name) => b2`<div class="message">${this.text("common.not_followed", { repo: name })}</div>`)}
                 ${empty ? b2`<div class="message">${this.text(empty)}</div>` : A}
