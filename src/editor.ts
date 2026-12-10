@@ -9,6 +9,7 @@ import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import { DEFAULT_NUMBERS_LOOK, DEFAULT_TAP, NUMBERS, NUMBERS_LOOKS, TAPS, TODOS } from "./const";
+import { dropdown, helperOf, listRowsField } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
@@ -33,16 +34,9 @@ function schema(hass: HomeAssistant, config: GithubReposCardConfig, text: (key: 
     // A repo can be written in that isn't followed yet, so the card is ready when it is.
     const repos = { select: { multiple: true, custom_value: true, options: reposOf(hass).map((repo) => repo.fullName) } };
     const booleans = (names: readonly string[]) => names.map((name) => ({ name, selector: { boolean: {} } }));
-    // A dropdown that can't be empty is required, which takes its clear button off.
-    const dropdown = (name: string, values: readonly string[]) => ({
-        name,
-        required: true,
-        selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } },
-    });
     return [
         { name: "title", selector: { text: {} } },
-        // The icon is in the title's row, so it has a field only while there is a title.
-        ...(config.title?.trim() ? [{ name: "icon", selector: { icon: {} } }] : []),
+        { name: "icon", selector: { icon: {} } },
         { name: "repos", selector: repos },
         { name: "exclude", selector: repos },
         {
@@ -51,14 +45,13 @@ function schema(hass: HomeAssistant, config: GithubReposCardConfig, text: (key: 
             flatten: true,
             schema: [
                 ...booleans(NUMBERS.map(({ option }) => option)),
-                ...(shownNumbers(config).length ? [dropdown("numbers_look", NUMBERS_LOOKS)] : []),
+                ...(shownNumbers(config).length ? [dropdown("numbers_look", NUMBERS_LOOKS, text)] : []),
             ],
         },
         { type: "expandable", name: "folding", flatten: true, schema: booleans(["fold_quiet", ...(config.fold_quiet ? TODOS : [])]) },
         { name: "unreleased_entity", selector: { entity: { domain: "sensor" } } },
-        dropdown("tap", TAPS),
-        // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-        ...(heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]),
+        ...listRowsField(heightStyle(config, "grid") !== ""),
+        dropdown("tap", TAPS, text),
     ];
 }
 
@@ -110,9 +103,7 @@ export class GithubReposCardEditor extends LitElement {
     }
 
     private helper(name: string): string | undefined {
-        const key = `editor.${name}_helper`;
-        const helper = translate(this.language(), key);
-        return helper === key ? undefined : helper;
+        return helperOf((key) => this.text(key), name);
     }
 
     private language(): string {
