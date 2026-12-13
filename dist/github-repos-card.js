@@ -1350,6 +1350,8 @@ var GithubReposCard = class extends i4 {
     /** The longest version and the longest number shown, in characters, which size their columns. */
     this.chars = { version: 0, number: 1 };
     this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
+    /** Whether the card's size is followed, until it leaves the page. */
+    this.observing = false;
     this.toggle = () => {
       this.open = !this.open;
       this.sliding = true;
@@ -1440,6 +1442,7 @@ var GithubReposCard = class extends i4 {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.resizes?.disconnect();
+    this.observing = false;
     cancelAnimationFrame(this.frame ?? 0);
     window.clearTimeout(this.slideTimer);
     this.sliding = false;
@@ -1451,6 +1454,7 @@ var GithubReposCard = class extends i4 {
     const card = this.renderRoot.querySelector("ha-card");
     if (card) {
       this.resizes?.observe(card);
+      this.observing = true;
     }
     this.style.setProperty("--version-chars", String(this.chars.version));
     this.style.setProperty("--number-chars", String(this.chars.number));
@@ -1544,6 +1548,9 @@ var GithubReposCard = class extends i4 {
   }
   shouldUpdate(changed) {
     const previous = changed.get("hass");
+    if (!this.observing) {
+      return true;
+    }
     if (!changed.has("hass") || changed.size > 1 || !previous || !this.hass) {
       return true;
     }

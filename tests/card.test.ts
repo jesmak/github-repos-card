@@ -44,6 +44,28 @@ describe("github-repos-card", () => {
         document.body.innerHTML = "";
     });
 
+    it("follows its size again after a move that also hands it a new hass", async () => {
+        const observed: Element[] = [];
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = (element: Element) => observed.push(element);
+                unobserve = () => undefined;
+                disconnect = () => observed.splice(0);
+            },
+        );
+        const element = await card();
+        const shown = element.shadowRoot!.querySelector("ha-card");
+        expect(observed).toContain(shown);
+        element.remove();
+        expect(observed).toHaveLength(0);
+        document.body.append(element);
+        element.hass = { ...element.hass! };
+        await element.updateComplete;
+        expect(observed).toContain(shown);
+        vi.unstubAllGlobals();
+    });
+
     it("shows every repo alphabetically, each linking to GitHub", async () => {
         const element = await card();
         expect(names(element)).toEqual(["aurora-card", "heating", "lake-level", "mailbox", "sauna_sensor"]);

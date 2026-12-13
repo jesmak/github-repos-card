@@ -110,6 +110,8 @@ export class GithubReposCard extends LitElement {
     private chars = { version: 0, number: 1 };
 
     private readonly resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => this.measureSoon());
+    /** Whether the card's size is followed, until it leaves the page. */
+    private observing = false;
     private frame?: number;
 
     constructor() {
@@ -201,6 +203,7 @@ export class GithubReposCard extends LitElement {
     public disconnectedCallback(): void {
         super.disconnectedCallback();
         this.resizes?.disconnect();
+        this.observing = false;
         cancelAnimationFrame(this.frame ?? 0);
         window.clearTimeout(this.slideTimer);
         this.sliding = false;
@@ -213,6 +216,7 @@ export class GithubReposCard extends LitElement {
         const card = this.renderRoot.querySelector("ha-card");
         if (card) {
             this.resizes?.observe(card);
+            this.observing = true;
         }
         // Set on the host, as the list's own style holds the height the card's rows gave it.
         this.style.setProperty("--version-chars", String(this.chars.version));
@@ -316,6 +320,10 @@ export class GithubReposCard extends LitElement {
 
     protected shouldUpdate(changed: PropertyValues): boolean {
         const previous = changed.get("hass") as HomeAssistant | undefined;
+        // A card moved to another place starts following its size again at its next render.
+        if (!this.observing) {
+            return true;
+        }
         // The shortcut below is only for a hass update alone: a config or fold change in the same batch must still draw.
         if (!changed.has("hass") || changed.size > 1 || !previous || !this.hass) {
             return true;
