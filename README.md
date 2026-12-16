@@ -46,29 +46,32 @@ The card needs the GitHub integration, set up with the repositories you want to 
 
 ## Options
 
-| Name                        | Type    | Description                                                                                                                                                              | Default  |
-| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| `type`                      | string  | `custom:github-repos-card`                                                                                                                                               | required |
-| `title`                     | string  | Shown at the top of the card                                                                                                                                             |          |
-| `icon`                      | string  | An icon before the title, or alone in the header when the card has no title                                                                                              |          |
-| `repos`                     | list    | Only these repositories, as `owner/repo`                                                                                                                                 | all      |
-| `exclude`                   | list    | Repositories left out, as `owner/repo`                                                                                                                                   |          |
-| `show_issues`               | boolean | The open issues column                                                                                                                                                   | `true`   |
-| `show_pull_requests`        | boolean | The open pull requests column                                                                                                                                            | `true`   |
-| `show_merged_pull_requests` | boolean | The merged pull requests column                                                                                                                                          | `false`  |
-| `show_discussions`          | boolean | The discussions column                                                                                                                                                   | `false`  |
-| `show_stars`                | boolean | The stars column                                                                                                                                                         | `true`   |
-| `show_forks`                | boolean | The forks column                                                                                                                                                         | `true`   |
-| `show_watchers`             | boolean | The watchers column                                                                                                                                                      | `true`   |
-| `show_downloads`            | boolean | The column of the latest release's downloads                                                                                                                             | `false`  |
-| `fold_quiet`                | boolean | Fold the repositories with nothing to do into one line that opens on a tap                                                                                               | `false`  |
-| `todo_issues`               | boolean | An open issue is something to do                                                                                                                                         | `true`   |
-| `todo_pull_requests`        | boolean | An open pull request is something to do                                                                                                                                  | `true`   |
-| `todo_unreleased`           | boolean | Commits after the latest release are something to do                                                                                                                     | `true`   |
-| `unreleased_entity`         | string  | A sensor that tells which repositories have unreleased commits on a development branch, [described below](#unreleased-work-on-a-development-branch)                      |          |
-| `tap`                       | string  | What a tap on a repository does, `github` to open it on GitHub or `more_info`                                                                                            | `github` |
-| `numbers_look`              | string  | How the numbers are set off in their columns. `plain` only centres each in its column, `rules` draws a thin rule between the columns, `tiles` puts each number on a tile | `plain`  |
-| `list_rows`                 | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                   | `4`      |
+| Name                        | Type    | Description                                                                                                                                                                     | Default     |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `type`                      | string  | `custom:github-repos-card`                                                                                                                                                      | required    |
+| `title`                     | string  | Shown at the top of the card                                                                                                                                                    |             |
+| `icon`                      | string  | An icon before the title, or alone in the header when the card has no title                                                                                                     |             |
+| `repos`                     | list    | Only these repositories, as `owner/repo`                                                                                                                                        | all         |
+| `exclude`                   | list    | Repositories left out, as `owner/repo`                                                                                                                                          |             |
+| `show_issues`               | boolean | The open issues column                                                                                                                                                          | `true`      |
+| `show_pull_requests`        | boolean | The open pull requests column                                                                                                                                                   | `true`      |
+| `show_merged_pull_requests` | boolean | The merged pull requests column                                                                                                                                                 | `false`     |
+| `show_discussions`          | boolean | The discussions column                                                                                                                                                          | `false`     |
+| `show_stars`                | boolean | The stars column                                                                                                                                                                | `true`      |
+| `show_forks`                | boolean | The forks column                                                                                                                                                                | `true`      |
+| `show_watchers`             | boolean | The watchers column                                                                                                                                                             | `true`      |
+| `show_downloads`            | boolean | The column of the latest release's downloads                                                                                                                                    | `false`     |
+| `fold_quiet`                | boolean | Fold the repositories with nothing to do into one line that opens on a tap                                                                                                      | `false`     |
+| `todo_issues`               | boolean | An open issue is something to do                                                                                                                                                | `true`      |
+| `todo_pull_requests`        | boolean | An open pull request is something to do                                                                                                                                         | `true`      |
+| `todo_unreleased`           | boolean | Commits after the latest release are something to do                                                                                                                            | `true`      |
+| `unreleased_entity`         | string  | A sensor that tells which repositories have unreleased commits on a development branch, [described below](#unreleased-work-on-a-development-branch)                             |             |
+| `tap`                       | string  | What a tap on a repository does, `github` to open it on GitHub or `more_info`. With one repository in `repos`, `more_info` leaves it to the three actions below ([Taps](#taps)) | `github`    |
+| `tap_action`                | action  | What a tap does on a card of one repository                                                                                                                                     | `more-info` |
+| `hold_action`               | action  | What a long press does on a card of one repository                                                                                                                              | `none`      |
+| `double_tap_action`         | action  | What a double tap does on a card of one repository                                                                                                                              | `none`      |
+| `numbers_look`              | string  | How the numbers are set off in their columns. `plain` only centres each in its column, `rules` draws a thin rule between the columns, `tiles` puts each number on a tile        | `plain`     |
+| `list_rows`                 | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                          | `4`         |
 
 ### Options set in YAML only
 
@@ -102,8 +105,17 @@ such as 1.2K.
 With folding on, a repository whose numbers are all unknown, as when the integration can't reach GitHub, is never
 folded away, so an outage doesn't pass for nothing to do.
 
-A repository listed in `repos` that the integration doesn't follow is named at the top of the card, so a typo doesn't
-go unnoticed.
+When the integration doesn't follow a repository listed in `repos`, a line at the top of the card says so, with the
+name behind its info button, so a typo doesn't go unnoticed.
+
+### Taps
+
+A tap on a repository opens it on GitHub, or with `tap: more_info` its details in Home Assistant. On a card with only
+one repository in `repos`, `tap: more_info` gives it `tap_action`, `hold_action` and `double_tap_action`, Home
+Assistant's own [actions](https://www.home-assistant.io/dashboards/actions/), where a tap opens the details until you
+set another. In the visual editor such a card has a switch for opening GitHub, and the actions show while it is off. A
+card with several repositories, or with no `repos`, doesn't read the actions, and saving it in the visual editor removes
+them.
 
 The integration gives no dates, so the card can't show how long ago something was released. CI status and HACS
 downloads would need calls to GitHub of the card's own, so it shows neither.
@@ -160,10 +172,10 @@ private repositories too, leave `privacy: PUBLIC` out and give the token access 
 
 ## Sizes
 
-In a sections view the card takes a whole section by default and can be made as narrow as three quarters of one. A
-name that doesn't fit wraps rather than being cut, as a name cut short could be another repository. The title keeps to
-one line, cut short with an ellipsis when it is longer, with the whole title as a tooltip. Below 400 pixels the card's
-padding is smaller.
+In a sections view the card takes a whole section by default, 12 columns, which is also its greatest width, and can be
+made as narrow as three quarters of one. A name that doesn't fit wraps rather than being cut, as a name cut short could
+be another repository. The title keeps to one line, cut short with an ellipsis when it is longer, with the whole title
+as a tooltip. Below 400 pixels the card's padding is smaller.
 
 When the card is wide enough for every repository's name, numbers and version on one line, every repository takes one
 line, with the version at the right edge of the card. Otherwise every one takes two, the name and the version on the

@@ -7,6 +7,8 @@ import { LitElement, css, html, nothing } from "lit";
 import type { CSSResultGroup, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
+import { GestureDetector, hasGestures } from "./actions";
+import type { Gesture } from "./actions";
 import { CARD_VERSION, DEFAULT_NUMBERS_LOOK, DEFAULT_TAP, NUMBERS, NUMBERS_LOOKS, TAPS, TODOS } from "./const";
 import type { NumberKey } from "./const";
 import "./editor";
@@ -26,8 +28,8 @@ import {
     wholeRows,
 } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
-import { lookHeader, lookScroll, markBar, revealIn } from "./look";
-import { byOwner, formatNumber, githubSensors, hasTodo, reposOf, selectRepos, shownNumbers } from "./repos";
+import { idsInfo, lookHeader, lookMessage, lookScroll, markBar, nothingToShow, problem, revealIn } from "./look";
+import { byOwner, formatNumber, githubSensors, hasTodo, isSingle, reposOf, selectRepos, shownNumbers } from "./repos";
 import type { GithubReposCardConfig, Repo } from "./types";
 
 console.info(
@@ -113,6 +115,12 @@ export class GithubReposCard extends LitElement {
     /** Whether the card's size is followed, until it leaves the page. */
     private observing = false;
     private frame?: number;
+    /** The standard actions of a card of one repo. */
+    private readonly gestures = new GestureDetector(
+        () => this.config,
+        (gesture) => this.act(gesture),
+    );
+    private actsOn?: string;
 
     constructor() {
         super();
@@ -120,7 +128,7 @@ export class GithubReposCard extends LitElement {
         new ScrollFade(
             this,
             () => this.renderRoot.querySelectorAll<HTMLElement>(".list"),
-            () => (this.config?.hide_scrollbar ? "fade" : "both"),
+            () => this.config?.hide_scrollbar === true,
         );
     }
 
@@ -184,12 +192,12 @@ export class GithubReposCard extends LitElement {
     }
 
     /**
-     * In a sections view the card takes a whole section by default and is never narrower than three quarters of one.
+     * In a sections view the card takes a whole section by default, never more, and no less than three quarters of one.
      * With no rows or height of its own it follows its content, which the layout tab calls automatic.
      */
     public getGridOptions(): Record<string, unknown> {
         const rows = gridRows(this.config ?? {});
-        return { columns: 12, min_columns: MIN_COLUMNS, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
+        return { columns: 12, min_columns: MIN_COLUMNS, max_columns: 12, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
     }
 
     /** Back on the page, such as from another view, the card is followed and measured again without waiting for its data. */
@@ -207,6 +215,7 @@ export class GithubReposCard extends LitElement {
         cancelAnimationFrame(this.frame ?? 0);
         window.clearTimeout(this.slideTimer);
         this.sliding = false;
+        this.gestures.dispose();
     }
 
     protected updated(): void {
@@ -257,14 +266,15 @@ export class GithubReposCard extends LitElement {
             list?.style.removeProperty("max-height");
             return;
         }
+        if (!list) {
+            // A problem fills the card, so the card is measured without the height it was given the last time.
+            card.style.minHeight = "";
+            card.style.minHeight = `${wholeRows(card.getBoundingClientRect().height - SLACK_PX)}px`;
+            return;
+        }
         const box = card.getBoundingClientRect();
         const style = getComputedStyle(card);
         const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
-        if (!list) {
-            const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
-            card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
-            return;
-        }
         const listBox = list.getBoundingClientRect();
         // A scroll height is a whole number, so a list that shows all of its content is measured by its box.
         const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : listBox.height) + slideLeft(list);
@@ -347,8 +357,6 @@ export class GithubReposCard extends LitElement {
         const followed = reposOf(this.hass, this.config.unreleased_entity);
         const { shown, missing } = selectRepos(followed, this.config);
         const config = this.config;
-        // Nothing followed is something to set up. Everything filtered out is the card's own options at work.
-        const empty = shown.length || missing.length ? undefined : followed.length ? "common.none_shown" : "common.no_repos";
         const busy = config.fold_quiet ? shown.filter((repo) => hasTodo(repo, config)) : shown;
         const quiet = config.fold_quiet ? shown.filter((repo) => !hasTodo(repo, config)) : [];
         const columns = this.columns(shown);
@@ -376,8 +384,7 @@ export class GithubReposCard extends LitElement {
                           </div>`
                         : nothing
                 }
-                ${missing.map((name) => html`<div class="message">${this.text("common.not_followed", { repo: name })}</div>`)}
-                ${empty ? html`<div class="message">${this.text(empty)}</div>` : nothing}
+                ${shown.length ? this.missingLine(missing) : this.noRepos(missing, followed.length > 0)}
                 ${
                     shown.length
                         ? html`<div class="list look-scroll" @transitionend=${this.slid}>
@@ -388,6 +395,31 @@ export class GithubReposCard extends LitElement {
                 }
             </ha-card>
         `;
+    }
+
+    private missingText(missing: string[]): string {
+        return this.text(missing.length === 1 ? "common.missing_one" : "common.missing_other", { count: String(missing.length) });
+    }
+
+    /** Over the repos: how many of those listed aren't followed, with their names behind the line's button. */
+    private missingLine(missing: string[]): TemplateResult | typeof nothing {
+        if (!missing.length) {
+            return nothing;
+        }
+        return html`<div class="look-message">
+            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+            <div class="look-message-text"><span class="look-message-words">${this.missingText(missing)}</span> ${idsInfo(missing)}</div>
+        </div>`;
+    }
+
+    /** In place of the repos: none of those listed is followed, nothing is, or the card's own options leave all of them out. */
+    private noRepos(missing: string[], followed: boolean): TemplateResult {
+        if (missing.length) {
+            return problem("missing", this.missingText(missing), { ids: missing });
+        }
+        return followed
+            ? nothingToShow("mdi:source-repository", this.text("common.none_shown"))
+            : problem("setup", this.text("common.no_repos"));
     }
 
     /**
@@ -432,7 +464,23 @@ export class GithubReposCard extends LitElement {
             </span>
             ${columns.length ? html`<span class="numbers">${columns.map((column) => this.number(repo, column))}</span>` : nothing}
         `;
-        if ((this.config?.tap ?? DEFAULT_TAP) === "more_info") {
+        if (this.config && (this.config.tap ?? DEFAULT_TAP) === "more_info") {
+            if (isSingle(this.config)) {
+                if (!hasGestures(this.config)) {
+                    return html`<div class="repo">${body}</div>`;
+                }
+                this.actsOn = repo.entity;
+                return html`<button
+                    class="repo"
+                    @pointerdown=${(event: PointerEvent) => this.gestures.pointerDown(event)}
+                    @pointerup=${() => this.gestures.pointerUp()}
+                    @pointercancel=${() => this.gestures.pointerUp()}
+                    @pointerleave=${() => this.gestures.pointerUp()}
+                    @click=${() => this.gestures.click()}
+                >
+                    ${body}
+                </button>`;
+            }
             return html`<button class="repo" @click=${() => this.moreInfo(repo.entity)}>${body}</button>`;
         }
         return html`<a class="repo" href=${repo.url} target="_blank" rel="noopener noreferrer">${body}</a>`;
@@ -506,6 +554,13 @@ export class GithubReposCard extends LitElement {
         });
     }
 
+    /** Home Assistant's own handler runs the action, for the repo's sensor. */
+    private act(action: Gesture): void {
+        const { tap_action, hold_action, double_tap_action } = this.config ?? {};
+        const config = { entity: this.actsOn, tap_action, hold_action, double_tap_action };
+        this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
+    }
+
     private moreInfo(entityId: string): void {
         this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
     }
@@ -522,6 +577,7 @@ export class GithubReposCard extends LitElement {
     static get styles(): CSSResultGroup {
         return [
             lookHeader,
+            lookMessage,
             lookScroll,
             css`
                 /* A column, so that held to a height the title and the messages stay put and the list scrolls. */
@@ -549,15 +605,10 @@ export class GithubReposCard extends LitElement {
                     --github-repos-tint: 4px;
                 }
 
-                ha-card > * + * {
+                /* Named, as card-mod may put an element of its own first in the card. */
+                .look-header ~ *,
+                .look-message ~ .list {
                     margin-top: 8px;
-                }
-
-                .message {
-                    flex: none;
-                    font-size: 13px;
-                    line-height: 20px;
-                    color: var(--secondary-text-color);
                 }
 
                 /* A row reaches past its text at both ends, for its hover and its focus ring: the list makes room for it at its start, and at its end it is the room the scrollbar leaves. */
@@ -633,6 +684,16 @@ export class GithubReposCard extends LitElement {
                     cursor: pointer;
                     /* Keeps the lit area behind the row's own content and in front of what is behind the row. */
                     isolation: isolate;
+                }
+
+                /* A long press is the repo's own action, not the start of a text selection. */
+                button.repo {
+                    user-select: none;
+                    -webkit-touch-callout: none;
+                }
+
+                div.repo {
+                    cursor: default;
                 }
 
                 /*
@@ -947,7 +1008,7 @@ export class GithubReposCard extends LitElement {
 
                 /* A touch leaves nothing lit, and nothing lights in the primary colour, which is for what is chosen. */
                 @media (hover: hover) {
-                    .repo:hover::after {
+                    :is(a, button).repo:hover::after {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                     }
 

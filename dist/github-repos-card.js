@@ -603,6 +603,61 @@ function r5(r6) {
   return n4({ ...r6, state: true, attribute: false });
 }
 
+// src/actions.ts
+var HOLD_MS = 500;
+var DOUBLE_TAP_MS = 250;
+function hasAction(action) {
+  return action !== void 0 && action.action !== "none";
+}
+function hasGestures(config) {
+  return config.tap_action === void 0 || [config.tap_action, config.hold_action, config.double_tap_action].some(hasAction);
+}
+var GestureDetector = class {
+  constructor(config, fire) {
+    this.config = config;
+    this.fire = fire;
+    this.held = false;
+  }
+  pointerDown(event) {
+    this.held = false;
+    clearTimeout(this.holdTimer);
+    if (event.button === 0 && hasAction(this.config()?.hold_action)) {
+      this.holdTimer = setTimeout(() => {
+        this.held = true;
+        this.fire("hold");
+      }, HOLD_MS);
+    }
+  }
+  pointerUp() {
+    clearTimeout(this.holdTimer);
+  }
+  click() {
+    if (this.held) {
+      this.held = false;
+      return;
+    }
+    if (!hasAction(this.config()?.double_tap_action)) {
+      this.fire("tap");
+      return;
+    }
+    if (this.tapTimer !== void 0) {
+      clearTimeout(this.tapTimer);
+      this.tapTimer = void 0;
+      this.fire("double_tap");
+      return;
+    }
+    this.tapTimer = setTimeout(() => {
+      this.tapTimer = void 0;
+      this.fire("tap");
+    }, DOUBLE_TAP_MS);
+  }
+  dispose() {
+    clearTimeout(this.holdTimer);
+    clearTimeout(this.tapTimer);
+    this.tapTimer = void 0;
+  }
+};
+
 // src/const.ts
 var CARD_VERSION = "2.0.0";
 var NUMBERS = [
@@ -622,10 +677,10 @@ var NUMBERS_LOOKS = ["plain", "rules", "tiles"];
 var DEFAULT_NUMBERS_LOOK = "plain";
 
 // src/editor-parts.ts
-function helperOf(text, name) {
+function helperOf(text, name, title = "") {
   const key2 = `editor.${name}_helper`;
   const helper = text(key2);
-  return helper === key2 ? void 0 : helper;
+  return helper === key2 ? void 0 : helper.replace("{title}", () => title);
 }
 function dropdown(name, values, text) {
   return {
@@ -636,6 +691,18 @@ function dropdown(name, values, text) {
 }
 function listRowsField(held) {
   return held ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, step: 1, mode: "box" } } }];
+}
+function interactionsSection() {
+  return {
+    type: "expandable",
+    name: "interactions",
+    flatten: true,
+    schema: [
+      { name: "tap_action", selector: { ui_action: { default_action: "more-info" } } },
+      { name: "hold_action", selector: { ui_action: { default_action: "none" } } },
+      { name: "double_tap_action", selector: { ui_action: { default_action: "none" } } }
+    ]
+  };
 }
 
 // src/list-size.ts
@@ -705,7 +772,7 @@ function filledHeights(rest, list, most) {
 var en_default = {
   common: {
     name: "GitHub repos card",
-    description: "The repositories the GitHub integration follows, with their versions, issues, pull requests and unreleased commits.",
+    description: "The repositories the GitHub integration follows, with their versions, issues, pull requests and unreleased commits",
     invalid_configuration: "Invalid configuration. repos and exclude are lists of owner/repo names.",
     invalid_type: "Invalid configuration. {option} has a value of the wrong kind.",
     removed_options: "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
@@ -714,9 +781,10 @@ var en_default = {
     invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
     invalid_numbers_look: "Invalid numbers_look. It must be plain, rules or tiles.",
     invalid_tap: "Invalid tap. It must be github or more_info.",
-    no_repos: "No repositories. Add them to the GitHub integration in Home Assistant.",
-    none_shown: "No repositories to show.",
-    not_followed: "{repo} isn't followed by the GitHub integration.",
+    no_repos: "Add the repositories to the GitHub integration",
+    none_shown: "No repositories to show",
+    missing_one: "Repository not found in the GitHub integration",
+    missing_other: "{count} repositories not found in the GitHub integration",
     latest_release: "Latest release",
     unreleased: "Commits after this release",
     unreleased_count_one: "{count} commit after this release",
@@ -738,11 +806,12 @@ var en_default = {
   },
   editor: {
     title: "Title",
+    title_helper: "With no title and no icon the whole header is hidden",
     icon: "Icon",
     repos: "Repositories",
     repos_helper: "Only these, as owner/repo. All followed repositories when left empty.",
     exclude: "Leave out",
-    exclude_helper: "Repositories the card doesn't show.",
+    exclude_helper: "Repositories the card doesn't show",
     numbers: "Numbers",
     show_issues: "Open issues",
     show_pull_requests: "Open pull requests",
@@ -758,15 +827,20 @@ var en_default = {
     numbers_look_tiles: "Tiles",
     folding: "Folding",
     fold_quiet: "Fold the repositories with nothing to do",
-    fold_quiet_helper: "Those with something to do come first, and the rest fold into one line that opens on a tap.",
+    fold_quiet_helper: "Those with something to do come first, and the rest fold into one line that opens on a tap",
     todo_issues: "An open issue is something to do",
     todo_pull_requests: "An open pull request is something to do",
     todo_unreleased: "Commits after the latest release are something to do",
     unreleased_entity: "Sensor of unreleased work",
-    unreleased_entity_helper: "For repositories whose default branch only moves at a release.",
+    unreleased_entity_helper: "For repositories whose default branch only moves at a release",
     tap: "Tap",
     tap_github: "Open the repository on GitHub",
     tap_more_info: "Show more info",
+    open_github: "A tap opens the repository on GitHub",
+    interactions: "Interactions",
+    tap_action: "Tap",
+    hold_action: "Hold",
+    double_tap_action: "Double tap",
     list_rows: "Greatest height of the list, in rows",
     list_rows_helper: "Rows mean the rows of a sections view. A list longer than this scrolls."
   }
@@ -776,7 +850,7 @@ var en_default = {
 var fi_default = {
   common: {
     name: "GitHub-repokortti",
-    description: "GitHub-integraation seuraamat repot, niiden versiot, seikat, vetopyynn\xF6t ja julkaisemattomat muutokset.",
+    description: "GitHub-integraation seuraamat repot, niiden versiot, seikat, vetopyynn\xF6t ja julkaisemattomat muutokset",
     invalid_configuration: "Virheelliset asetukset. repos ja exclude ovat listoja muodossa omistaja/repo.",
     invalid_type: "Virheelliset asetukset. Asetuksen {option} arvo on v\xE4\xE4r\xE4\xE4 tyyppi\xE4.",
     removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne. Lis\xE4tietoja README:n p\xE4ivitysosiosta.",
@@ -785,9 +859,10 @@ var fi_default = {
     invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
     invalid_numbers_look: "Virheellinen numbers_look. Sen on oltava plain, rules tai tiles.",
     invalid_tap: "Virheellinen tap. Sen on oltava github tai more_info.",
-    no_repos: "Ei repoja. Lis\xE4\xE4 ne Home Assistantin GitHub-integraatioon.",
-    none_shown: "Ei n\xE4ytett\xE4vi\xE4 repoja.",
-    not_followed: "GitHub-integraatio ei seuraa repoa {repo}.",
+    no_repos: "Lis\xE4\xE4 repot GitHub-integraatioon",
+    none_shown: "Ei n\xE4ytett\xE4vi\xE4 repoja",
+    missing_one: "Repoa ei l\xF6ydy GitHub-integraatiosta",
+    missing_other: "{count} repoa ei l\xF6ydy GitHub-integraatiosta",
     latest_release: "Viimeisin julkaisu",
     unreleased: "Muutoksia t\xE4m\xE4n julkaisun j\xE4lkeen",
     unreleased_count_one: "{count} muutos t\xE4m\xE4n julkaisun j\xE4lkeen",
@@ -809,11 +884,12 @@ var fi_default = {
   },
   editor: {
     title: "Otsikko",
+    title_helper: "Ilman otsikkoa ja kuvaketta koko otsikkorivi piilotetaan",
     icon: "Kuvake",
     repos: "Repot",
     repos_helper: "Vain n\xE4m\xE4, muodossa omistaja/repo. Tyhj\xE4n\xE4 kaikki seuratut repot.",
     exclude: "J\xE4t\xE4 pois",
-    exclude_helper: "Repot, joita kortti ei n\xE4yt\xE4.",
+    exclude_helper: "Repot, joita kortti ei n\xE4yt\xE4",
     numbers: "Luvut",
     show_issues: "Avoimet seikat",
     show_pull_requests: "Avoimet vetopyynn\xF6t",
@@ -829,15 +905,20 @@ var fi_default = {
     numbers_look_tiles: "Laatat",
     folding: "Taitto",
     fold_quiet: "Taita repot, joilla ei ole teht\xE4v\xE4\xE4",
-    fold_quiet_helper: "Repot, joilla on teht\xE4v\xE4\xE4, tulevat ensin, ja muut taittuvat yhdeksi riviksi, joka avautuu napautuksella.",
+    fold_quiet_helper: "Repot, joilla on teht\xE4v\xE4\xE4, tulevat ensin, ja muut taittuvat yhdeksi riviksi, joka avautuu napautuksella",
     todo_issues: "Avoin seikka on teht\xE4v\xE4",
     todo_pull_requests: "Avoin vetopyynt\xF6 on teht\xE4v\xE4",
     todo_unreleased: "Muutokset viimeisimm\xE4n julkaisun j\xE4lkeen ovat teht\xE4v\xE4",
     unreleased_entity: "Julkaisemattomien muutosten sensori",
-    unreleased_entity_helper: "Repoille, joiden oletushaara liikkuu vain julkaisun yhteydess\xE4.",
+    unreleased_entity_helper: "Repoille, joiden oletushaara liikkuu vain julkaisun yhteydess\xE4",
     tap: "Napautus",
     tap_github: "Avaa repo GitHubissa",
     tap_more_info: "N\xE4yt\xE4 lis\xE4tiedot",
+    open_github: "Napautus avaa repon GitHubissa",
+    interactions: "Toiminnot",
+    tap_action: "Napautus",
+    hold_action: "Pitk\xE4 painallus",
+    double_tap_action: "Kaksoisnapautus",
     list_rows: "Listan suurin korkeus rivein\xE4",
     list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivej\xE4. T\xE4t\xE4 pidempi lista vierii."
   }
@@ -974,15 +1055,25 @@ function hasTodo(repo, config) {
   }
   return config.todo_issues !== false && (repo.numbers.issues_count ?? 0) > 0 || config.todo_pull_requests !== false && (repo.numbers.pulls_count ?? 0) > 0 || config.todo_unreleased !== false && repo.unreleased;
 }
+function isSingle(config) {
+  return config.repos?.length === 1;
+}
 function shownNumbers(config) {
   return NUMBERS.filter(({ option, shown }) => config[option] ?? shown);
 }
+var formatters = /* @__PURE__ */ new Map();
 function formatNumber(value, language) {
-  const options = value < 1e3 ? {} : { notation: "compact", maximumFractionDigits: 1 };
+  const short = value >= 1e3;
+  const key2 = `${language} ${short}`;
+  const formatter = formatters.get(key2) ?? numberFormat(language, short ? { notation: "compact", maximumFractionDigits: 1 } : {});
+  formatters.set(key2, formatter);
+  return formatter.format(value);
+}
+function numberFormat(language, options) {
   try {
-    return new Intl.NumberFormat(language.replace(/_/g, "-"), options).format(value);
+    return new Intl.NumberFormat(language.replace(/_/g, "-"), options);
   } catch {
-    return new Intl.NumberFormat(void 0, options).format(value);
+    return new Intl.NumberFormat(void 0, options);
   }
 }
 function known(entity) {
@@ -998,6 +1089,7 @@ var DEFAULTS = {
   numbers_look: DEFAULT_NUMBERS_LOOK,
   list_rows: DEFAULT_LIST_ROWS
 };
+var opensGithub = (config) => (config.tap ?? DEFAULT_TAP) === "github";
 function schema(hass, config, text) {
   const repos = { select: { multiple: true, custom_value: true, options: reposOf(hass).map((repo) => repo.fullName) } };
   const booleans = (names) => names.map((name) => ({ name, selector: { boolean: {} } }));
@@ -1018,7 +1110,8 @@ function schema(hass, config, text) {
     { type: "expandable", name: "folding", flatten: true, schema: booleans(["fold_quiet", ...config.fold_quiet ? TODOS : []]) },
     { name: "unreleased_entity", selector: { entity: { domain: "sensor" } } },
     ...listRowsField(heightStyle(config, "grid") !== ""),
-    dropdown("tap", TAPS, text)
+    // One repo has a switch for its own page, and while that is off the standard actions. Several have one choice for all.
+    ...isSingle(config) ? [{ name: "open_github", selector: { boolean: {} } }, ...opensGithub(config) ? [] : [interactionsSection()]] : [dropdown("tap", TAPS, text)]
   ];
 }
 var GithubReposCardEditor = class extends i4 {
@@ -1036,7 +1129,7 @@ var GithubReposCardEditor = class extends i4 {
     return b2`
             <ha-form
                 .hass=${this.hass}
-                .data=${{ ...DEFAULTS, ...this.config }}
+                .data=${{ ...DEFAULTS, ...this.config, open_github: opensGithub(this.config) }}
                 .schema=${schema(this.hass, this.config, (key2) => this.text(key2))}
                 .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => this.helper(entry.name)}
@@ -1045,7 +1138,15 @@ var GithubReposCardEditor = class extends i4 {
         `;
   }
   valueChanged(event) {
-    const config = { ...event.detail.value };
+    const { open_github: opens, ...config } = event.detail.value;
+    if (isSingle(this.config)) {
+      config.tap = opens === false ? "more_info" : "github";
+    }
+    if (!isSingle(config)) {
+      delete config.tap_action;
+      delete config.hold_action;
+      delete config.double_tap_action;
+    }
     for (const key2 of Object.keys(config)) {
       const value = config[key2];
       if (value === DEFAULTS[key2] || value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) {
@@ -1140,10 +1241,10 @@ function markFade(part) {
 }
 var onScroll = (event) => markFade(event.currentTarget);
 var ScrollFade = class {
-  constructor(host, parts, indicator) {
+  constructor(host, parts, hidesBar = () => false) {
     this.host = host;
     this.parts = parts;
-    this.indicator = indicator;
+    this.hidesBar = hidesBar;
     /** Each followed part with the children whose size it watches. */
     this.followed = /* @__PURE__ */ new Map();
     this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
@@ -1172,8 +1273,8 @@ var ScrollFade = class {
     }
   }
   follow() {
-    const indicator = this.indicator();
-    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
+    const hidesBar = this.hidesBar();
+    const now = new Set(this.parts());
     for (const part of [...this.followed.keys()]) {
       if (!now.has(part)) {
         this.forget(part);
@@ -1185,7 +1286,7 @@ var ScrollFade = class {
         this.resized?.observe(part);
       }
       part.classList.add("fades");
-      part.classList.toggle("scroll-hidden", indicator === "fade");
+      part.classList.toggle("scroll-hidden", hidesBar);
       const before = this.followed.get(part) ?? [];
       const children = [...part.children];
       before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
@@ -1265,8 +1366,9 @@ var lookScroll = /* @__PURE__ */ (() => i`
         overflow-y: auto;
         scrollbar-gutter: stable;
         scrollbar-color: auto;
-        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
-        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        --look-before-bar: max(4px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        margin-inline-end: calc(-1 * (var(--look-before-bar) + var(--look-bar, 0px)));
+        padding-inline-end: var(--look-before-bar);
     }
 
     .look-scroll::-webkit-scrollbar {
@@ -1303,6 +1405,208 @@ function revealIn(scroller, first, last) {
   if (down > 0) {
     scroller.scrollBy({ top: down, behavior: "smooth" });
   }
+}
+var PROBLEM_ICONS = {
+  /** Nothing has been chosen in the card's settings yet. */
+  setup: "mdi:cog-outline",
+  /** What is chosen doesn't exist, or the card can't draw it. */
+  missing: "mdi:help-circle-outline",
+  /** It exists, but has no data right now. */
+  unavailable: "mdi:cloud-off-outline"
+};
+var IDS_GAP_PX = 6;
+var IDS_EDGE_PX = 8;
+var lookMessage = /* @__PURE__ */ (() => i`
+    .look-message {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 20px;
+    }
+
+    .look-message > ha-icon {
+        flex: none;
+        display: flex;
+    }
+
+    .look-message-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .look-header + .look-message:not(.look-middle) {
+        margin-top: 8px;
+    }
+
+    .look-message.look-middle {
+        flex: 1 1 auto;
+        box-sizing: border-box;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .look-message.look-middle:not(.look-beside) {
+        flex-direction: column;
+        gap: 6px;
+        --mdc-icon-size: 24px;
+    }
+
+    .look-plot > .look-message.look-middle {
+        position: absolute;
+        inset: 0;
+        padding: 0 12px;
+    }
+
+    /* Beside its icon the text has one line, and the button after it stays whole. */
+    .look-message.look-beside .look-message-text {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .look-message.look-beside .look-message-words {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* A 24 px target that leaves the line 18 px high. */
+    .look-ids-button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 24px;
+        height: 24px;
+        margin: -3px 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        vertical-align: middle;
+        line-height: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-ids-button ha-icon {
+        display: flex;
+    }
+
+    .look-ids-button.look-pinned {
+        background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+    }
+
+    .look-ids-button:focus-visible {
+        outline: 2px solid var(--primary-color);
+    }
+
+    @media (hover: hover) {
+        .look-ids-button:hover {
+            background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+        }
+    }
+
+    /* The tooltip's box, in the top layer, where no card clips it. */
+    .look-ids {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        max-width: calc(100vw - 16px);
+        padding: 6px 8px;
+        border-radius: 8px;
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+        background: var(--card-background-color, #fff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        color: var(--primary-text-color);
+        font-size: 11px;
+        line-height: 15px;
+        text-align: start;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+`)();
+var shownIds;
+function hideIds() {
+  shownIds?.togglePopover(false);
+}
+function showIds(button) {
+  const popup = button.nextElementSibling;
+  popup.togglePopover(true);
+  const at = button.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = popup;
+  const left = Math.min(at.left + at.width / 2 - width / 2, window.innerWidth - width - IDS_EDGE_PX);
+  const above = at.top - IDS_GAP_PX - height;
+  popup.style.left = `${Math.max(left, IDS_EDGE_PX)}px`;
+  popup.style.top = `${above >= IDS_EDGE_PX ? above : at.bottom + IDS_GAP_PX}px`;
+  shownIds = popup;
+  window.addEventListener("scroll", hideIds, true);
+}
+function enterIds(event) {
+  const button = event.currentTarget;
+  button.popoverTargetElement = button.nextElementSibling;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) showIds(button);
+}
+function leaveIds(event) {
+  const button = event.currentTarget;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) {
+    button.nextElementSibling.togglePopover(false);
+  }
+}
+function pinIds(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  const button = event.currentTarget;
+  if (button.classList.toggle("look-pinned")) showIds(button);
+  else button.nextElementSibling.togglePopover(false);
+}
+function closingIds(event) {
+  if (event.newState !== "closed") return;
+  const popup = event.currentTarget;
+  popup.previousElementSibling?.classList.remove("look-pinned");
+  if (shownIds === popup) {
+    shownIds = void 0;
+    window.removeEventListener("scroll", hideIds, true);
+  }
+}
+function idsInfo(ids) {
+  return b2`<button
+            class="look-ids-button"
+            type="button"
+            aria-label=${ids.join(", ")}
+            @pointerenter=${enterIds}
+            @pointerleave=${leaveIds}
+            @click=${pinIds}
+        >
+            <ha-icon icon="mdi:information-outline"></ha-icon>
+        </button>
+        <div class="look-ids" popover="auto" @beforetoggle=${closingIds} @click=${(event) => event.stopPropagation()}>
+            ${ids.map((id) => b2`<div>${id}</div>`)}
+        </div>`;
+}
+function message(classes, icon, text, ids) {
+  return b2`<div class="look-message ${classes}">
+        <ha-icon icon=${icon}></ha-icon>
+        <div class="look-message-text">
+            <span class="look-message-words" title=${classes.includes("look-beside") ? text : A}>${text}</span>
+            ${ids.length ? idsInfo(ids) : A}
+        </div>
+    </div>`;
+}
+function problem(kind, text, { ids = [], beside = false } = {}) {
+  return message(beside ? "look-middle look-beside" : "look-middle", PROBLEM_ICONS[kind], text, ids);
+}
+function nothingToShow(icon, text, { middle = false, beside = false } = {}) {
+  return message(`${middle ? "look-middle" : ""} ${middle && beside ? "look-beside" : ""}`.trim(), icon, text, []);
 }
 
 // src/github-repos-card.ts
@@ -1352,6 +1656,11 @@ var GithubReposCard = class extends i4 {
     this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
     /** Whether the card's size is followed, until it leaves the page. */
     this.observing = false;
+    /** The standard actions of a card of one repo. */
+    this.gestures = new GestureDetector(
+      () => this.config,
+      (gesture) => this.act(gesture)
+    );
     this.toggle = () => {
       this.open = !this.open;
       this.sliding = true;
@@ -1374,7 +1683,7 @@ var GithubReposCard = class extends i4 {
     new ScrollFade(
       this,
       () => this.renderRoot.querySelectorAll(".list"),
-      () => this.config?.hide_scrollbar ? "fade" : "both"
+      () => this.config?.hide_scrollbar === true
     );
   }
   static getConfigElement() {
@@ -1425,12 +1734,12 @@ var GithubReposCard = class extends i4 {
     return cardSize(this.config ?? {});
   }
   /**
-   * In a sections view the card takes a whole section by default and is never narrower than three quarters of one.
+   * In a sections view the card takes a whole section by default, never more, and no less than three quarters of one.
    * With no rows or height of its own it follows its content, which the layout tab calls automatic.
    */
   getGridOptions() {
     const rows = gridRows(this.config ?? {});
-    return { columns: 12, min_columns: MIN_COLUMNS, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
+    return { columns: 12, min_columns: MIN_COLUMNS, max_columns: 12, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
   }
   /** Back on the page, such as from another view, the card is followed and measured again without waiting for its data. */
   connectedCallback() {
@@ -1446,6 +1755,7 @@ var GithubReposCard = class extends i4 {
     cancelAnimationFrame(this.frame ?? 0);
     window.clearTimeout(this.slideTimer);
     this.sliding = false;
+    this.gestures.dispose();
   }
   updated() {
     if (!this.isConnected) {
@@ -1490,14 +1800,14 @@ var GithubReposCard = class extends i4 {
       list?.style.removeProperty("max-height");
       return;
     }
+    if (!list) {
+      card.style.minHeight = "";
+      card.style.minHeight = `${wholeRows(card.getBoundingClientRect().height - SLACK_PX)}px`;
+      return;
+    }
     const box = card.getBoundingClientRect();
     const style = getComputedStyle(card);
     const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
-    if (!list) {
-      const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
-      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
-      return;
-    }
     const listBox = list.getBoundingClientRect();
     const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : listBox.height) + slideLeft(list);
     const fill = filledHeights(listBox.top - box.top + foot, tall, listHeight(this.config ?? {}));
@@ -1571,7 +1881,6 @@ var GithubReposCard = class extends i4 {
     const followed = reposOf(this.hass, this.config.unreleased_entity);
     const { shown, missing } = selectRepos(followed, this.config);
     const config = this.config;
-    const empty = shown.length || missing.length ? void 0 : followed.length ? "common.none_shown" : "common.no_repos";
     const busy = config.fold_quiet ? shown.filter((repo) => hasTodo(repo, config)) : shown;
     const quiet = config.fold_quiet ? shown.filter((repo) => !hasTodo(repo, config)) : [];
     const columns = this.columns(shown);
@@ -1595,14 +1904,33 @@ var GithubReposCard = class extends i4 {
                               ${config.icon ? b2`<span class="look-disc"><ha-icon icon=${config.icon}></ha-icon></span>` : A}
                               ${config.title?.trim() ? b2`<div class="look-title" title=${config.title}>${config.title}</div>` : A}
                           </div>` : A}
-                ${missing.map((name) => b2`<div class="message">${this.text("common.not_followed", { repo: name })}</div>`)}
-                ${empty ? b2`<div class="message">${this.text(empty)}</div>` : A}
+                ${shown.length ? this.missingLine(missing) : this.noRepos(missing, followed.length > 0)}
                 ${shown.length ? b2`<div class="list look-scroll" @transitionend=${this.slid}>
                               ${this.group(busy, shown, columns)} ${quiet.length ? this.quietLine(quiet.length) : A}
                               ${quiet.length ? this.fold(this.group(quiet, shown, columns)) : A}
                           </div>` : A}
             </ha-card>
         `;
+  }
+  missingText(missing) {
+    return this.text(missing.length === 1 ? "common.missing_one" : "common.missing_other", { count: String(missing.length) });
+  }
+  /** Over the repos: how many of those listed aren't followed, with their names behind the line's button. */
+  missingLine(missing) {
+    if (!missing.length) {
+      return A;
+    }
+    return b2`<div class="look-message">
+            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+            <div class="look-message-text"><span class="look-message-words">${this.missingText(missing)}</span> ${idsInfo(missing)}</div>
+        </div>`;
+  }
+  /** In place of the repos: none of those listed is followed, nothing is, or the card's own options leave all of them out. */
+  noRepos(missing, followed) {
+    if (missing.length) {
+      return problem("missing", this.missingText(missing), { ids: missing });
+    }
+    return followed ? nothingToShow("mdi:source-repository", this.text("common.none_shown")) : problem("setup", this.text("common.no_repos"));
   }
   /**
    * Repos in a panel for each owner when the card shows more than one, and otherwise as they are: an owner the same
@@ -1639,7 +1967,23 @@ var GithubReposCard = class extends i4 {
             </span>
             ${columns.length ? b2`<span class="numbers">${columns.map((column) => this.number(repo, column))}</span>` : A}
         `;
-    if ((this.config?.tap ?? DEFAULT_TAP) === "more_info") {
+    if (this.config && (this.config.tap ?? DEFAULT_TAP) === "more_info") {
+      if (isSingle(this.config)) {
+        if (!hasGestures(this.config)) {
+          return b2`<div class="repo">${body}</div>`;
+        }
+        this.actsOn = repo.entity;
+        return b2`<button
+                    class="repo"
+                    @pointerdown=${(event) => this.gestures.pointerDown(event)}
+                    @pointerup=${() => this.gestures.pointerUp()}
+                    @pointercancel=${() => this.gestures.pointerUp()}
+                    @pointerleave=${() => this.gestures.pointerUp()}
+                    @click=${() => this.gestures.click()}
+                >
+                    ${body}
+                </button>`;
+      }
       return b2`<button class="repo" @click=${() => this.moreInfo(repo.entity)}>${body}</button>`;
     }
     return b2`<a class="repo" href=${repo.url} target="_blank" rel="noopener noreferrer">${body}</a>`;
@@ -1685,6 +2029,12 @@ var GithubReposCard = class extends i4 {
       return { key: key2, icon, chars: Math.max(1, ...repos.map((repo) => formatNumber(repo.numbers[key2] ?? 0, language).length)) };
     });
   }
+  /** Home Assistant's own handler runs the action, for the repo's sensor. */
+  act(action) {
+    const { tap_action, hold_action, double_tap_action } = this.config ?? {};
+    const config = { entity: this.actsOn, tap_action, hold_action, double_tap_action };
+    this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
+  }
   moreInfo(entityId) {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
@@ -1698,6 +2048,7 @@ var GithubReposCard = class extends i4 {
   static get styles() {
     return [
       lookHeader,
+      lookMessage,
       lookScroll,
       i`
                 /* A column, so that held to a height the title and the messages stay put and the list scrolls. */
@@ -1725,15 +2076,10 @@ var GithubReposCard = class extends i4 {
                     --github-repos-tint: 4px;
                 }
 
-                ha-card > * + * {
+                /* Named, as card-mod may put an element of its own first in the card. */
+                .look-header ~ *,
+                .look-message ~ .list {
                     margin-top: 8px;
-                }
-
-                .message {
-                    flex: none;
-                    font-size: 13px;
-                    line-height: 20px;
-                    color: var(--secondary-text-color);
                 }
 
                 /* A row reaches past its text at both ends, for its hover and its focus ring: the list makes room for it at its start, and at its end it is the room the scrollbar leaves. */
@@ -1809,6 +2155,16 @@ var GithubReposCard = class extends i4 {
                     cursor: pointer;
                     /* Keeps the lit area behind the row's own content and in front of what is behind the row. */
                     isolation: isolate;
+                }
+
+                /* A long press is the repo's own action, not the start of a text selection. */
+                button.repo {
+                    user-select: none;
+                    -webkit-touch-callout: none;
+                }
+
+                div.repo {
+                    cursor: default;
                 }
 
                 /*
@@ -2123,7 +2479,7 @@ var GithubReposCard = class extends i4 {
 
                 /* A touch leaves nothing lit, and nothing lights in the primary colour, which is for what is chosen. */
                 @media (hover: hover) {
-                    .repo:hover::after {
+                    :is(a, button).repo:hover::after {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                     }
 
