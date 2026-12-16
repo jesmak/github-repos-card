@@ -14,6 +14,8 @@
         "none_shown": "No repositories to show",
         "missing_one": "Repository not found in the GitHub integration",
         "missing_other": "{count} repositories not found in the GitHub integration",
+        "unreleased_missing": "Sensor of unreleased work not found",
+        "unreleased_unread": "Unreleased commits can't be read",
         "latest_release": "Latest release",
         "unreleased": "Commits after this release",
         "unreleased_count_one": "{count} commit after this release",

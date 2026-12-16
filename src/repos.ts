@@ -81,6 +81,11 @@ export function hasUnreleased(tag: HassEntity | undefined, commit: HassEntity | 
     return !!tagCommit && typeof head === "string" && tagCommit.toLowerCase() !== head.toLowerCase();
 }
 
+/** Whether the sensor of unreleased work has GitHub's answer. It has none while it is unavailable, as with an expired token. */
+export function knowsUnreleased(entity: HassEntity | undefined): boolean {
+    return Array.isArray(known(entity)?.attributes.nodes);
+}
+
 /**
  * How many commits each repo's branch of unreleased work is ahead of its default branch, by the repo's full name in
  * lower case. The entity's `nodes` attribute is GitHub's GraphQL answer as it came: a repo without that branch has no

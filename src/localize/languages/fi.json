@@ -14,6 +14,8 @@
         "none_shown": "Ei näytettäviä repoja",
         "missing_one": "Repoa ei löydy GitHub-integraatiosta",
         "missing_other": "{count} repoa ei löydy GitHub-integraatiosta",
+        "unreleased_missing": "Julkaisemattomien muutosten sensoria ei löydy",
+        "unreleased_unread": "Julkaisemattomia muutoksia ei voi lukea",
         "latest_release": "Viimeisin julkaisu",
         "unreleased": "Muutoksia tämän julkaisun jälkeen",
         "unreleased_count_one": "{count} muutos tämän julkaisun jälkeen",

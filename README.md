@@ -165,7 +165,9 @@ restart Home Assistant and choose the sensor as `unreleased_entity` in the card'
 The sensor's state is the number of repositories with unreleased commits, and its `nodes` attribute is GitHub's answer
 as it came, which is what the card reads. A repository the sensor compares turns orange when its `dev` branch is ahead
 of its default branch, and only then. A repository with no `dev` branch, or one that isn't yours, is compared with its
-newest tag as before, so repositories of both kinds work on the same card.
+newest tag as before, so repositories of both kinds work on the same card. When the sensor is missing or has no answer,
+as after the token has expired, a line at the top of the card says so, and every repository is compared with its newest
+tag.
 
 The query covers your first 100 public repositories. For a branch with another name, change `dev` in the query. For
 private repositories too, leave `privacy: PUBLIC` out and give the token access to them.
