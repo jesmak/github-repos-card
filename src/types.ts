@@ -1,5 +1,5 @@
 import type { NumberKey, NumbersLook, Tap } from "./const";
-import type { LovelaceCardConfig } from "./hass";
+import type { ActionConfig, LovelaceCardConfig } from "./hass";
 import type { SizeConfig } from "./list-size";
 
 export interface GithubReposCardConfig extends LovelaceCardConfig, SizeConfig {
@@ -24,7 +24,11 @@ export interface GithubReposCardConfig extends LovelaceCardConfig, SizeConfig {
     todo_unreleased?: boolean;
     /** A sensor that knows the repos' branches of unreleased work, for repos whose default branch only moves at a release. */
     unreleased_entity?: string;
+    /** With one repo in `repos`, `more_info` leaves the repo to the three standard actions below, which nothing else reads. */
     tap?: Tap;
+    tap_action?: ActionConfig;
+    hold_action?: ActionConfig;
+    double_tap_action?: ActionConfig;
     numbers_look?: NumbersLook;
     /** Set in YAML only, for a kiosk: the list shows only its fading edges, and no scrollbar. */
     hide_scrollbar?: boolean;

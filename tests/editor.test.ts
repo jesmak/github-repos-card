@@ -62,4 +62,38 @@ describe("the card's editor", () => {
         expect(await names({ rows: 4 })).not.toContain("list_rows");
         expect(shown).toContain("icon");
     });
+
+    it("has a switch for GitHub and the actions with one repo, and one choice without them with several", async () => {
+        const editor = document.createElement("github-repos-card-editor") as GithubReposCardEditor;
+        editor.hass = fakeHass([]);
+        document.body.append(editor);
+        let saved: GithubReposCardConfig | undefined;
+        editor.addEventListener("config-changed", (event) => (saved = (event as CustomEvent).detail.config));
+        const form = async (config: Record<string, unknown>) => {
+            editor.setConfig({ type: "custom:github-repos-card", ...config } as GithubReposCardConfig);
+            await editor.updateComplete;
+            return editor.shadowRoot!.querySelector("ha-form") as unknown as HTMLElement & {
+                schema: { name: string }[];
+                data: Record<string, unknown>;
+            };
+        };
+        const last = (schema: { name: string }[]) => schema.slice(-2).map(({ name }) => name);
+        const tap_action = { action: "none" };
+
+        const on = await form({ repos: ["matti/a"] });
+        expect(last(on.schema)).toEqual(["list_rows", "open_github"]);
+        on.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...on.data, open_github: false } } }));
+        expect(saved).toEqual({ type: "custom:github-repos-card", repos: ["matti/a"], tap: "more_info" });
+
+        const off = await form({ repos: ["matti/a"], tap: "more_info", tap_action });
+        expect(last(off.schema)).toEqual(["open_github", "interactions"]);
+        off.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...off.data, open_github: true } } }));
+        expect(saved).toEqual({ type: "custom:github-repos-card", repos: ["matti/a"], tap_action });
+
+        const several = await form({ repos: ["matti/a", "matti/b"], tap: "more_info", tap_action });
+        expect(last(several.schema)).toEqual(["list_rows", "tap"]);
+        several.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...several.data, title: "Repos" } } }));
+        expect(saved).toEqual({ type: "custom:github-repos-card", title: "Repos", repos: ["matti/a", "matti/b"], tap: "more_info" });
+        editor.remove();
+    });
 });

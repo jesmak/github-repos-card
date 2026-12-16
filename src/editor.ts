@@ -9,11 +9,11 @@ import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import { DEFAULT_NUMBERS_LOOK, DEFAULT_TAP, NUMBERS, NUMBERS_LOOKS, TAPS, TODOS } from "./const";
-import { dropdown, helperOf, listRowsField } from "./editor-parts";
+import { dropdown, helperOf, interactionsSection, listRowsField } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
-import { reposOf, shownNumbers } from "./repos";
+import { isSingle, reposOf, shownNumbers } from "./repos";
 import type { GithubReposCardConfig } from "./types";
 
 interface SchemaEntry {
@@ -28,6 +28,8 @@ const DEFAULTS: Record<string, unknown> = {
     numbers_look: DEFAULT_NUMBERS_LOOK,
     list_rows: DEFAULT_LIST_ROWS,
 };
+
+const opensGithub = (config: GithubReposCardConfig): boolean => (config.tap ?? DEFAULT_TAP) === "github";
 
 /** One column, each part's own settings right under it, and the settings of a part that isn't shown left out. */
 function schema(hass: HomeAssistant, config: GithubReposCardConfig, text: (key: string) => string) {
@@ -51,7 +53,10 @@ function schema(hass: HomeAssistant, config: GithubReposCardConfig, text: (key: 
         { type: "expandable", name: "folding", flatten: true, schema: booleans(["fold_quiet", ...(config.fold_quiet ? TODOS : [])]) },
         { name: "unreleased_entity", selector: { entity: { domain: "sensor" } } },
         ...listRowsField(heightStyle(config, "grid") !== ""),
-        dropdown("tap", TAPS, text),
+        // One repo has a switch for its own page, and while that is off the standard actions. Several have one choice for all.
+        ...(isSingle(config)
+            ? [{ name: "open_github", selector: { boolean: {} } }, ...(opensGithub(config) ? [] : [interactionsSection()])]
+            : [dropdown("tap", TAPS, text)]),
     ];
 }
 
@@ -71,7 +76,7 @@ export class GithubReposCardEditor extends LitElement {
         return html`
             <ha-form
                 .hass=${this.hass}
-                .data=${{ ...DEFAULTS, ...this.config }}
+                .data=${{ ...DEFAULTS, ...this.config, open_github: opensGithub(this.config) }}
                 .schema=${schema(this.hass, this.config, (key) => this.text(key))}
                 .computeLabel=${(entry: SchemaEntry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry: SchemaEntry) => this.helper(entry.name)}
@@ -81,7 +86,16 @@ export class GithubReposCardEditor extends LitElement {
     }
 
     private valueChanged(event: CustomEvent<{ value: GithubReposCardConfig }>): void {
-        const config: GithubReposCardConfig = { ...event.detail.value };
+        const { open_github: opens, ...config }: GithubReposCardConfig = event.detail.value;
+        if (isSingle(this.config)) {
+            config.tap = opens === false ? "more_info" : "github";
+        }
+        // The standard actions are for a card of one repo, so a card of several is saved without them.
+        if (!isSingle(config)) {
+            delete config.tap_action;
+            delete config.hold_action;
+            delete config.double_tap_action;
+        }
         // The defaults are shown in the form but left out of the configuration, as are empty texts and lists.
         for (const key of Object.keys(config)) {
             const value = config[key];

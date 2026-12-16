@@ -154,19 +154,34 @@ export function hasTodo(repo: Repo, config: GithubReposCardConfig): boolean {
     );
 }
 
+/** Whether the card is set to one repo. One that finds its repos by itself is a card of several, however many it finds. */
+export function isSingle(config: GithubReposCardConfig): boolean {
+    return config.repos?.length === 1;
+}
+
 /** The number columns the card shows, in their order. */
 export function shownNumbers(config: GithubReposCardConfig): (typeof NUMBERS)[number][] {
     return NUMBERS.filter(({ option, shown }) => (config[option] as boolean | undefined) ?? shown);
 }
 
+/** The numbers' formatters, kept as making one is slow and every redraw writes all of the numbers. */
+const formatters = new Map<string, Intl.NumberFormat>();
+
 /** A number as it fits its column: whole below a thousand, shortened above, in the viewer's language ("1,2 t."). */
 export function formatNumber(value: number, language: string): string {
-    const options: Intl.NumberFormatOptions = value < 1000 ? {} : { notation: "compact", maximumFractionDigits: 1 };
+    const short = value >= 1000;
+    const key = `${language} ${short}`;
+    const formatter = formatters.get(key) ?? numberFormat(language, short ? { notation: "compact", maximumFractionDigits: 1 } : {});
+    formatters.set(key, formatter);
+    return formatter.format(value);
+}
+
+function numberFormat(language: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
     // A language written by hand, such as fi_FI, isn't a locale Intl accepts, and its error would stop the whole card.
     try {
-        return new Intl.NumberFormat(language.replace(/_/g, "-"), options).format(value);
+        return new Intl.NumberFormat(language.replace(/_/g, "-"), options);
     } catch {
-        return new Intl.NumberFormat(undefined, options).format(value);
+        return new Intl.NumberFormat(undefined, options);
     }
 }
 

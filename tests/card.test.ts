@@ -164,20 +164,35 @@ describe("github-repos-card", () => {
         expect(element.shadowRoot?.querySelector(".quiet")).toBeNull();
     });
 
-    it("says which listed repo isn't followed", async () => {
-        const element = await card({ repos: ["matti/heating", "matti/nothing"] }, { ...HASS, locale: { language: "en" }, language: "en" });
-        expect(text(element.shadowRoot?.querySelector(".message"))).toBe("matti/nothing isn't followed by the GitHub integration.");
+    const MESSAGE = ".look-message-words, .look-ids > div";
+    const messages = (element: GithubReposCard) => [...(element.shadowRoot?.querySelectorAll(MESSAGE) ?? [])].map(text);
+
+    it("says over the repos which of those listed aren't followed", async () => {
+        const english = { ...HASS, locale: { language: "en" }, language: "en" };
+        const element = await card({ repos: ["matti/heating", "matti/nothing"] }, english);
+        expect(messages(element)).toEqual(["Repository not found in the GitHub integration", "matti/nothing"]);
         expect(names(element)).toEqual(["heating"]);
+        const two = await card({ repos: ["matti/heating", "matti/nothing", "matti/gone"] }, english);
+        expect(messages(two)).toEqual(["2 repositories not found in the GitHub integration", "matti/nothing", "matti/gone"]);
+    });
+
+    it("says it in place of the repos when none of them is followed", async () => {
+        const element = await card({ repos: ["matti/nothing"], title: "Repos" });
+        expect(messages(element)).toEqual(["Repoa ei löydy GitHub-integraatiosta", "matti/nothing"]);
+        expect(element.shadowRoot?.querySelector("ha-card > .look-middle")).not.toBeNull();
+        expect(element.shadowRoot?.querySelector(".list")).toBeNull();
     });
 
     it("says so when the integration follows nothing", async () => {
         const element = await card({}, fakeHass([]));
-        expect(text(element.shadowRoot?.querySelector(".message"))).toBe("Ei repoja. Lisää ne Home Assistantin GitHub-integraatioon.");
+        expect(text(element.shadowRoot?.querySelector("ha-card > .look-message .look-message-words"))).toBe(
+            "Lisää repot GitHub-integraatioon",
+        );
     });
 
     it("doesn't ask to add repos when its own options left them all out", async () => {
         const element = await card({ repos: ["matti/heating"], exclude: ["matti/heating"] });
-        expect(text(element.shadowRoot?.querySelector(".message"))).toBe("Ei näytettäviä repoja.");
+        expect(text(element.shadowRoot?.querySelector("ha-card > .look-message .look-message-words"))).toBe("Ei näytettäviä repoja");
     });
 
     it("draws a new configuration that comes in the same batch as an unrelated hass update", async () => {
@@ -203,11 +218,24 @@ describe("github-repos-card", () => {
     });
 
     it("opens more-info on a tap when asked to", async () => {
-        const element = await card({ tap: "more_info", repos: ["matti/mailbox"] });
+        const element = await card({ tap: "more_info", repos: ["matti/mailbox", "matti/heating"] });
         let opened: unknown;
         element.addEventListener("hass-more-info", (event) => (opened = (event as CustomEvent).detail.entityId));
-        element.shadowRoot?.querySelector<HTMLButtonElement>("button.repo")?.click();
+        [...(element.shadowRoot?.querySelectorAll<HTMLButtonElement>("button.repo") ?? [])].at(-1)?.click();
         expect(opened).toBe("sensor.github_matti_mailbox_viimeisin_julkaisu");
+    });
+
+    it("gives a card of one repo the standard actions once a tap doesn't open GitHub", async () => {
+        const tap_action = { action: "navigate", navigation_path: "/code" };
+        const one = { repos: ["matti/mailbox"], tap_action };
+        expect((await card(one)).shadowRoot?.querySelector("a.repo")).not.toBeNull();
+        const element = await card({ ...one, tap: "more_info" });
+        let fired: unknown;
+        element.addEventListener("hass-action", (event) => (fired = (event as CustomEvent).detail));
+        element.shadowRoot?.querySelector<HTMLButtonElement>("button.repo")?.click();
+        expect(fired).toEqual({ action: "tap", config: { entity: "sensor.github_matti_mailbox_viimeisin_julkaisu", tap_action } });
+        const still = await card({ ...one, tap: "more_info", tap_action: { action: "none" } });
+        expect(still.shadowRoot?.querySelector("div.repo")).not.toBeNull();
     });
 
     const oneOwner = { repos: ["matti/heating", "matti/mailbox"] };
@@ -267,8 +295,8 @@ describe("github-repos-card", () => {
     });
 
     it("asks a sections view for its own rows only when it has some", async () => {
-        expect((await card()).getGridOptions()).toEqual({ columns: 12, min_columns: 9, min_rows: 2 });
-        expect((await card({ rows: 5 })).getGridOptions()).toEqual({ columns: 12, min_columns: 9, min_rows: 2, rows: 5 });
+        expect((await card()).getGridOptions()).toEqual({ columns: 12, min_columns: 9, max_columns: 12, min_rows: 2 });
+        expect((await card({ rows: 5 })).getGridOptions()).toEqual({ columns: 12, min_columns: 9, max_columns: 12, min_rows: 2, rows: 5 });
     });
 
     // A name of 200 px, numbers of 150 px and a version of 56 px, with two gaps of 10 px, in a row padded by 6 px a side.
@@ -369,12 +397,12 @@ describe("github-repos-card", () => {
     it("puts the title and the messages before the repos, and has no list with no repos", async () => {
         const element = await card({ title: "Repos", repos: ["matti/heating", "matti/nothing"] });
         const haCard = element.shadowRoot!.querySelector("ha-card")!;
-        expect([...haCard.children].map((child) => child.classList[0])).toEqual(["look-header", "message", "list"]);
+        expect([...haCard.children].map((child) => child.classList[0])).toEqual(["look-header", "look-message", "list"]);
         expect(haCard.querySelector(".list > .repo")).not.toBeNull();
         const empty = await card({ title: "Repos", repos: ["matti/nothing"] });
         expect([...empty.shadowRoot!.querySelector("ha-card")!.children].map((child) => child.classList[0])).toEqual([
             "look-header",
-            "message",
+            "look-message",
         ]);
     });
 
