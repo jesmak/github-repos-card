@@ -176,6 +176,17 @@ describe("github-repos-card", () => {
         expect(messages(two)).toEqual(["2 repositories not found in the GitHub integration", "matti/nothing", "matti/gone"]);
     });
 
+    it("says over the repos when the sensor of unreleased work is missing or has no answer", async () => {
+        const withSensor = (state: string, attributes: Record<string, unknown>) => ({
+            ...HASS,
+            states: { ...HASS.states, "sensor.unreleased": { entity_id: "sensor.unreleased", state, last_changed: "", attributes } },
+        });
+        const said = async (hass: HomeAssistant) => messages(await card({ unreleased_entity: "sensor.unreleased" }, hass));
+        expect(await said(HASS)).toEqual(["Julkaisemattomien muutosten sensoria ei löydy", "sensor.unreleased"]);
+        expect(await said(withSensor("unavailable", {}))).toEqual(["Julkaisemattomia muutoksia ei voi lukea", "sensor.unreleased"]);
+        expect(await said(withSensor("0", { nodes: [] }))).toEqual([]);
+    });
+
     it("says it in place of the repos when none of them is followed", async () => {
         const element = await card({ repos: ["matti/nothing"], title: "Repos" });
         expect(messages(element)).toEqual(["Repoa ei löydy GitHub-integraatiosta", "matti/nothing"]);

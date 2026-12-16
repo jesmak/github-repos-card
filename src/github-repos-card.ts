@@ -29,7 +29,7 @@ import {
 } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
 import { idsInfo, lookHeader, lookMessage, lookScroll, markBar, nothingToShow, problem, revealIn } from "./look";
-import { byOwner, formatNumber, githubSensors, hasTodo, isSingle, reposOf, selectRepos, shownNumbers } from "./repos";
+import { byOwner, formatNumber, githubSensors, hasTodo, isSingle, knowsUnreleased, reposOf, selectRepos, shownNumbers } from "./repos";
 import type { GithubReposCardConfig, Repo } from "./types";
 
 console.info(
@@ -384,7 +384,7 @@ export class GithubReposCard extends LitElement {
                           </div>`
                         : nothing
                 }
-                ${shown.length ? this.missingLine(missing) : this.noRepos(missing, followed.length > 0)}
+                ${shown.length ? [this.missingLine(missing), this.unreleasedLine()] : this.noRepos(missing, followed.length > 0)}
                 ${
                     shown.length
                         ? html`<div class="list look-scroll" @transitionend=${this.slid}>
@@ -403,12 +403,25 @@ export class GithubReposCard extends LitElement {
 
     /** Over the repos: how many of those listed aren't followed, with their names behind the line's button. */
     private missingLine(missing: string[]): TemplateResult | typeof nothing {
-        if (!missing.length) {
+        return missing.length ? this.line("mdi:help-circle-outline", this.missingText(missing), missing) : nothing;
+    }
+
+    /** Over the repos: that the sensor of unreleased work can't be read, as the versions then look released when they may not be. */
+    private unreleasedLine(): TemplateResult | typeof nothing {
+        const entity = this.config?.unreleased_entity;
+        const sensor = this.hass?.states[entity ?? ""];
+        if (!entity || knowsUnreleased(sensor)) {
             return nothing;
         }
+        return sensor
+            ? this.line("mdi:cloud-off-outline", this.text("common.unreleased_unread"), [entity])
+            : this.line("mdi:help-circle-outline", this.text("common.unreleased_missing"), [entity]);
+    }
+
+    private line(icon: string, text: string, ids: string[]): TemplateResult {
         return html`<div class="look-message">
-            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
-            <div class="look-message-text"><span class="look-message-words">${this.missingText(missing)}</span> ${idsInfo(missing)}</div>
+            <ha-icon icon=${icon}></ha-icon>
+            <div class="look-message-text"><span class="look-message-words">${text}</span> ${idsInfo(ids)}</div>
         </div>`;
     }
 

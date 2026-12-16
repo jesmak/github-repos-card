@@ -785,6 +785,8 @@ var en_default = {
     none_shown: "No repositories to show",
     missing_one: "Repository not found in the GitHub integration",
     missing_other: "{count} repositories not found in the GitHub integration",
+    unreleased_missing: "Sensor of unreleased work not found",
+    unreleased_unread: "Unreleased commits can't be read",
     latest_release: "Latest release",
     unreleased: "Commits after this release",
     unreleased_count_one: "{count} commit after this release",
@@ -863,6 +865,8 @@ var fi_default = {
     none_shown: "Ei n\xE4ytett\xE4vi\xE4 repoja",
     missing_one: "Repoa ei l\xF6ydy GitHub-integraatiosta",
     missing_other: "{count} repoa ei l\xF6ydy GitHub-integraatiosta",
+    unreleased_missing: "Julkaisemattomien muutosten sensoria ei l\xF6ydy",
+    unreleased_unread: "Julkaisemattomia muutoksia ei voi lukea",
     latest_release: "Viimeisin julkaisu",
     unreleased: "Muutoksia t\xE4m\xE4n julkaisun j\xE4lkeen",
     unreleased_count_one: "{count} muutos t\xE4m\xE4n julkaisun j\xE4lkeen",
@@ -1012,6 +1016,9 @@ function hasUnreleased(tag, commit) {
   const tagCommit = COMMIT_URL.exec(String(tag?.attributes.url ?? ""))?.[1];
   const head = commit?.attributes.sha;
   return !!tagCommit && typeof head === "string" && tagCommit.toLowerCase() !== head.toLowerCase();
+}
+function knowsUnreleased(entity) {
+  return Array.isArray(known(entity)?.attributes.nodes);
 }
 function commitsAhead(entity) {
   const ahead = /* @__PURE__ */ new Map();
@@ -1904,7 +1911,7 @@ var GithubReposCard = class extends i4 {
                               ${config.icon ? b2`<span class="look-disc"><ha-icon icon=${config.icon}></ha-icon></span>` : A}
                               ${config.title?.trim() ? b2`<div class="look-title" title=${config.title}>${config.title}</div>` : A}
                           </div>` : A}
-                ${shown.length ? this.missingLine(missing) : this.noRepos(missing, followed.length > 0)}
+                ${shown.length ? [this.missingLine(missing), this.unreleasedLine()] : this.noRepos(missing, followed.length > 0)}
                 ${shown.length ? b2`<div class="list look-scroll" @transitionend=${this.slid}>
                               ${this.group(busy, shown, columns)} ${quiet.length ? this.quietLine(quiet.length) : A}
                               ${quiet.length ? this.fold(this.group(quiet, shown, columns)) : A}
@@ -1917,12 +1924,21 @@ var GithubReposCard = class extends i4 {
   }
   /** Over the repos: how many of those listed aren't followed, with their names behind the line's button. */
   missingLine(missing) {
-    if (!missing.length) {
+    return missing.length ? this.line("mdi:help-circle-outline", this.missingText(missing), missing) : A;
+  }
+  /** Over the repos: that the sensor of unreleased work can't be read, as the versions then look released when they may not be. */
+  unreleasedLine() {
+    const entity = this.config?.unreleased_entity;
+    const sensor = this.hass?.states[entity ?? ""];
+    if (!entity || knowsUnreleased(sensor)) {
       return A;
     }
+    return sensor ? this.line("mdi:cloud-off-outline", this.text("common.unreleased_unread"), [entity]) : this.line("mdi:help-circle-outline", this.text("common.unreleased_missing"), [entity]);
+  }
+  line(icon, text, ids) {
     return b2`<div class="look-message">
-            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
-            <div class="look-message-text"><span class="look-message-words">${this.missingText(missing)}</span> ${idsInfo(missing)}</div>
+            <ha-icon icon=${icon}></ha-icon>
+            <div class="look-message-text"><span class="look-message-words">${text}</span> ${idsInfo(ids)}</div>
         </div>`;
   }
   /** In place of the repos: none of those listed is followed, nothing is, or the card's own options leave all of them out. */
