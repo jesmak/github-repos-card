@@ -182,7 +182,7 @@ describe("github-repos-card", () => {
             states: { ...HASS.states, "sensor.unreleased": { entity_id: "sensor.unreleased", state, last_changed: "", attributes } },
         });
         const said = async (hass: HomeAssistant) => messages(await card({ unreleased_entity: "sensor.unreleased" }, hass));
-        expect(await said(HASS)).toEqual(["Julkaisemattomien muutosten sensoria ei löydy", "sensor.unreleased"]);
+        expect(await said(HASS)).toEqual(["Julkaisemattomien muutosten anturia ei löydy", "sensor.unreleased"]);
         expect(await said(withSensor("unavailable", {}))).toEqual(["Julkaisemattomia muutoksia ei voi lukea", "sensor.unreleased"]);
         expect(await said(withSensor("0", { nodes: [] }))).toEqual([]);
     });
