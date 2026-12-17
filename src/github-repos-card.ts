@@ -603,7 +603,7 @@ export class GithubReposCard extends LitElement {
                     overflow: hidden;
                     padding: 16px;
                     font-variant-numeric: tabular-nums;
-                    /* How far a row reaches past its text. Its hover stops 2 px short of that. */
+                    /* How far a row reaches past its text. Its hover reaches 4 px. */
                     --github-repos-tint: 6px;
                     --github-repos-stars: var(--github-repos-stars-color, #bf8700);
                     --github-repos-issues: var(--github-repos-issues-color, #2da44e);
@@ -611,11 +611,16 @@ export class GithubReposCard extends LitElement {
                     --github-repos-unreleased: var(--github-repos-unreleased-color, var(--warning-color, #ffa600));
                 }
 
-                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a row 4 px past its text. */
+                /* Under 400 px the card's padding is 12 px. A row still reaches 4 px past its text. */
                 ha-card.narrow {
                     padding: 12px;
                     --look-pad: 12px;
                     --github-repos-tint: 4px;
+                }
+
+                /* The scrollbar is 1 px out of the padding's middle, so it stays off a row's hover. */
+                .narrow .list {
+                    --look-before-bar: 5px;
                 }
 
                 /* Named, as card-mod may put an element of its own first in the card. */
@@ -710,20 +715,15 @@ export class GithubReposCard extends LitElement {
                 }
 
                 /*
-                 * What lights on hover is drawn inside the row: 4 px past the row's text at its start, 2 px short of the
-                 * row's end, so it stays off the scrollbar, and 2 px off the rule above the row and the one under it.
+                 * What lights on hover is drawn inside the row and reaches 4 px past the row's text at both ends, which
+                 * keeps it off the scrollbar. It is 2 px off the rule above the row and the one under it.
                  */
                 .repo::after {
                     content: "";
                     position: absolute;
-                    inset: 3px 2px 2px calc(var(--github-repos-tint) - 4px);
+                    inset: 3px calc(var(--github-repos-tint) - 4px) 2px;
                     z-index: -1;
                     border-radius: 8px;
-                }
-
-                /* A panel has no scrollbar beside the row, so there the lit area reaches as far past the text at its end. */
-                .panel .repo::after {
-                    right: calc(var(--github-repos-tint) - 4px);
                 }
 
                 /* A rule above each row but the first. It is a line of its own, as wide as the row's text, as one drawn by the row would bend with its corners. */
