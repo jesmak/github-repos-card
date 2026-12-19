@@ -36,6 +36,25 @@ describe("the card's editor", () => {
         editor.remove();
     });
 
+    it("offers the followed repos, read again when the registry changes", async () => {
+        const editor = document.createElement("github-repos-card-editor") as GithubReposCardEditor;
+        editor.setConfig({ type: "custom:github-repos-card" } as GithubReposCardConfig);
+        editor.hass = fakeHass([{ fullName: "matti/mailbox" }]);
+        document.body.append(editor);
+        await editor.updateComplete;
+        const options = () => {
+            const form = editor.shadowRoot!.querySelector("ha-form") as unknown as {
+                schema: { name: string; selector?: { select?: { options: string[] } } }[];
+            };
+            return form.schema.find((entry) => entry.name === "repos")?.selector?.select?.options;
+        };
+        expect(options()).toEqual(["matti/mailbox"]);
+        editor.hass = fakeHass([{ fullName: "matti/mailbox" }, { fullName: "matti/weather" }]);
+        await editor.updateComplete;
+        expect(options()).toEqual(["matti/mailbox", "matti/weather"]);
+        editor.remove();
+    });
+
     it("is one column, and leaves out the settings of a part that isn't shown", async () => {
         const names = async (config: Record<string, unknown>) => {
             const editor = document.createElement("github-repos-card-editor") as GithubReposCardEditor;

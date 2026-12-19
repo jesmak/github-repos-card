@@ -1097,8 +1097,8 @@ var DEFAULTS = {
   list_rows: DEFAULT_LIST_ROWS
 };
 var opensGithub = (config) => (config.tap ?? DEFAULT_TAP) === "github";
-function schema(hass, config, text) {
-  const repos = { select: { multiple: true, custom_value: true, options: reposOf(hass).map((repo) => repo.fullName) } };
+function schema(followed, config, text) {
+  const repos = { select: { multiple: true, custom_value: true, options: followed } };
   const booleans = (names) => names.map((name) => ({ name, selector: { boolean: {} } }));
   return [
     { name: "title", selector: { text: {} } },
@@ -1137,12 +1137,21 @@ var GithubReposCardEditor = class extends i4 {
             <ha-form
                 .hass=${this.hass}
                 .data=${{ ...DEFAULTS, ...this.config, open_github: opensGithub(this.config) }}
-                .schema=${schema(this.hass, this.config, (key2) => this.text(key2))}
+                .schema=${schema(this.followedRepos(this.hass), this.config, (key2) => this.text(key2))}
                 .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
             ></ha-form>
         `;
+  }
+  /** The followed repos' names, looked up again only when the registries change, not on every state change. */
+  followedRepos(hass) {
+    let followed = this.followed;
+    if (!followed || followed.entities !== hass.entities || followed.devices !== hass.devices) {
+      followed = { entities: hass.entities, devices: hass.devices, names: reposOf(hass).map((repo) => repo.fullName) };
+      this.followed = followed;
+    }
+    return followed.names;
   }
   valueChanged(event) {
     const { open_github: opens, ...config } = event.detail.value;

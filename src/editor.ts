@@ -32,9 +32,9 @@ const DEFAULTS: Record<string, unknown> = {
 const opensGithub = (config: GithubReposCardConfig): boolean => (config.tap ?? DEFAULT_TAP) === "github";
 
 /** One column, each part's own settings right under it, and the settings of a part that isn't shown left out. */
-function schema(hass: HomeAssistant, config: GithubReposCardConfig, text: (key: string) => string) {
+function schema(followed: string[], config: GithubReposCardConfig, text: (key: string) => string) {
     // A repo can be written in that isn't followed yet, so the card is ready when it is.
-    const repos = { select: { multiple: true, custom_value: true, options: reposOf(hass).map((repo) => repo.fullName) } };
+    const repos = { select: { multiple: true, custom_value: true, options: followed } };
     const booleans = (names: readonly string[]) => names.map((name) => ({ name, selector: { boolean: {} } }));
     return [
         { name: "title", selector: { text: {} } },
@@ -64,6 +64,7 @@ function schema(hass: HomeAssistant, config: GithubReposCardConfig, text: (key: 
 export class GithubReposCardEditor extends LitElement {
     @property({ attribute: false }) public hass?: HomeAssistant;
     @state() private config: GithubReposCardConfig = { type: "custom:github-repos-card" };
+    private followed?: { entities: HomeAssistant["entities"]; devices: HomeAssistant["devices"]; names: string[] };
 
     public setConfig(config: GithubReposCardConfig): void {
         this.config = { ...config };
@@ -77,12 +78,22 @@ export class GithubReposCardEditor extends LitElement {
             <ha-form
                 .hass=${this.hass}
                 .data=${{ ...DEFAULTS, ...this.config, open_github: opensGithub(this.config) }}
-                .schema=${schema(this.hass, this.config, (key) => this.text(key))}
+                .schema=${schema(this.followedRepos(this.hass), this.config, (key) => this.text(key))}
                 .computeLabel=${(entry: SchemaEntry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry: SchemaEntry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
             ></ha-form>
         `;
+    }
+
+    /** The followed repos' names, looked up again only when the registries change, not on every state change. */
+    private followedRepos(hass: HomeAssistant): string[] {
+        let followed = this.followed;
+        if (!followed || followed.entities !== hass.entities || followed.devices !== hass.devices) {
+            followed = { entities: hass.entities, devices: hass.devices, names: reposOf(hass).map((repo) => repo.fullName) };
+            this.followed = followed;
+        }
+        return followed.names;
     }
 
     private valueChanged(event: CustomEvent<{ value: GithubReposCardConfig }>): void {
