@@ -768,6 +768,86 @@ function filledHeights(rest, list, most) {
   return list > most ? { card, list: most + card - content } : { card };
 }
 
+// src/localize/languages/de.json
+var de_default = {
+  common: {
+    name: "GitHub-Repos-Karte",
+    description: "Die Repositorys, denen die GitHub-Integration folgt, mit ihren Versionen, Issues, Pull Requests und unver\xF6ffentlichten Commits",
+    invalid_configuration: "Ung\xFCltige Konfiguration. repos und exclude sind Listen mit Namen der Form owner/repo.",
+    invalid_type: "Ung\xFCltige Konfiguration. Der Wert von {option} hat den falschen Typ.",
+    removed_options: "Diese Optionen werden nicht mehr verwendet: {options}. Entferne sie. Mehr dazu steht im Abschnitt zum Aktualisieren in der README.",
+    invalid_rows: "Ung\xFCltiger Wert f\xFCr rows. Es muss eine ganze Zahl sein, mindestens {min}.",
+    invalid_height: "Ung\xFCltiger Wert f\xFCr height. Es muss eine Anzahl von Pixeln sein, mindestens {min}.",
+    invalid_list_rows: "Ung\xFCltiger Wert f\xFCr list_rows. Es muss eine ganze Zahl sein, mindestens 1.",
+    invalid_numbers_look: "Ung\xFCltiger Wert f\xFCr numbers_look. M\xF6glich sind plain, rules oder tiles.",
+    invalid_tap: "Ung\xFCltiger Wert f\xFCr tap. M\xF6glich sind github oder more_info.",
+    no_repos: "F\xFCge die Repositorys zur GitHub-Integration hinzu",
+    none_shown: "Keine Repositorys zum Anzeigen",
+    missing_one: "Repository in der GitHub-Integration nicht gefunden",
+    missing_other: "{count} Repositorys in der GitHub-Integration nicht gefunden",
+    unreleased_missing: "Sensor f\xFCr Unver\xF6ffentlichtes nicht gefunden",
+    unreleased_unread: "Unver\xF6ffentlichte Commits k\xF6nnen nicht gelesen werden",
+    latest_release: "Neuestes Release",
+    unreleased: "Commits nach diesem Release",
+    unreleased_count_one: "{count} Commit nach diesem Release",
+    unreleased_count_other: "{count} Commits nach diesem Release",
+    quiet_one: "{count} Repo ohne offene Punkte",
+    quiet_other: "{count} Repos ohne offene Punkte",
+    owner_repos_one: "{count} Repo",
+    owner_repos_other: "{count} Repos"
+  },
+  numbers: {
+    issues_count: "Offene Issues",
+    pulls_count: "Offene Pull Requests",
+    merged_pulls_count: "\xDCbernommene Pull Requests",
+    discussions_count: "Diskussionen",
+    stargazers_count: "Sterne",
+    forks_count: "Forks",
+    subscribers_count: "Beobachter",
+    latest_release_downloads: "Downloads des neuesten Releases"
+  },
+  editor: {
+    title: "Titel",
+    title_helper: "Ohne Titel und Symbol wird die ganze Kopfzeile ausgeblendet",
+    icon: "Symbol",
+    repos: "Repositorys",
+    repos_helper: "Nur diese, in der Form owner/repo. Bleibt das Feld leer, werden alle Repositorys der Integration angezeigt.",
+    exclude: "Auslassen",
+    exclude_helper: "Repositorys, die die Karte nicht anzeigt",
+    numbers: "Zahlen",
+    show_issues: "Offene Issues",
+    show_pull_requests: "Offene Pull Requests",
+    show_merged_pull_requests: "\xDCbernommene Pull Requests",
+    show_discussions: "Diskussionen",
+    show_stars: "Sterne",
+    show_forks: "Forks",
+    show_watchers: "Beobachter",
+    show_downloads: "Downloads des neuesten Releases",
+    numbers_look: "Aussehen der Zahlen",
+    numbers_look_plain: "Nur zentriert",
+    numbers_look_rules: "Mit Trennlinien",
+    numbers_look_tiles: "Kacheln",
+    folding: "Einklappen",
+    fold_quiet: "Repositorys ohne offene Punkte einklappen",
+    fold_quiet_helper: "Repositorys mit offenen Punkten stehen oben, die \xFCbrigen werden zu einer Zeile zusammengefasst, die sich beim Antippen \xF6ffnet",
+    todo_issues: "Ein offenes Issue z\xE4hlt als offener Punkt",
+    todo_pull_requests: "Ein offener Pull Request z\xE4hlt als offener Punkt",
+    todo_unreleased: "Commits nach dem neuesten Release z\xE4hlen als offener Punkt",
+    unreleased_entity: "Sensor f\xFCr Unver\xF6ffentlichtes",
+    unreleased_entity_helper: "F\xFCr Repositorys, deren Standard-Branch sich nur bei einem Release \xE4ndert",
+    tap: "Tippen",
+    tap_github: "Repository auf GitHub \xF6ffnen",
+    tap_more_info: "Weitere Informationen anzeigen",
+    open_github: "Antippen \xF6ffnet das Repository auf GitHub",
+    interactions: "Interaktionen",
+    tap_action: "Tippen",
+    hold_action: "Halten",
+    double_tap_action: "Doppeltippen",
+    list_rows: "Maximale H\xF6he der Liste in Zeilen",
+    list_rows_helper: "Gemeint sind die Zeilen einer Abschnittsansicht. Ist die Liste l\xE4nger, l\xE4sst sie sich scrollen."
+  }
+};
+
 // src/localize/languages/en.json
 var en_default = {
   common: {
@@ -929,7 +1009,7 @@ var fi_default = {
 };
 
 // src/localize/localize.ts
-var FILES = { "./languages/en.json": en_default, "./languages/fi.json": fi_default };
+var FILES = { "./languages/de.json": de_default, "./languages/en.json": en_default, "./languages/fi.json": fi_default };
 var LANGUAGES = Object.fromEntries(
   Object.entries(FILES).map(([path, table]) => [path.replace(/^.*\/|\.json$/g, "").toLowerCase(), table])
 );
